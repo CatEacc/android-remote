@@ -5,6 +5,8 @@
 // Channel: https://t.me/CatCryptoMaster
 // ==============================================================================
 import net from "node:net";
+import fs from "node:fs";
+import os from "node:os";
 import readline from "node:readline";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -129,8 +131,32 @@ function ask(rl, prompt) {
   return new Promise((resolve) => rl.question(prompt, resolve));
 }
 
+function findChromiumAppBinary() {
+  const candidates = [
+    path.join(process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)", "Microsoft", "Edge", "Application", "msedge.exe"),
+    path.join(process.env["ProgramFiles"] || "C:\\Program Files", "Microsoft", "Edge", "Application", "msedge.exe"),
+    path.join(process.env["ProgramFiles"] || "C:\\Program Files", "Google", "Chrome", "Application", "chrome.exe"),
+    path.join(process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)", "Google", "Chrome", "Application", "chrome.exe"),
+    path.join(process.env["LOCALAPPDATA"] || "", "Google", "Chrome", "Application", "chrome.exe"),
+  ];
+  for (const p of candidates) {
+    if (p && fs.existsSync(p)) return p;
+  }
+  return null;
+}
+
 function openBrowser(url) {
   if (process.platform === "win32") {
+    const bin = findChromiumAppBinary();
+    if (bin) {
+      const profileDir = path.join(os.tmpdir(), "ar-remote-desktop-profile");
+      spawn(
+        bin,
+        [`--app=${url}`, "--window-size=1180,760", `--user-data-dir=${profileDir}`],
+        { detached: true, stdio: "ignore" }
+      ).unref();
+      return;
+    }
     spawn("cmd", ["/c", "start", "", url], { detached: true, stdio: "ignore" }).unref();
   } else if (process.platform === "darwin") {
     spawn("open", [url], { detached: true, stdio: "ignore" }).unref();
