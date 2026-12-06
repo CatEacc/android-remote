@@ -1055,27 +1055,140 @@
     .desk-opt.active { background: #ffffff; color: #0b0c10; border-color: #ffffff; }
     .desk-opt.danger { border-color: rgba(248,113,113,0.35); color: #f87171; background: rgba(248,113,113,0.08); }
 
-    /* Floating Keyboard Bar on Desktop Stage */
+    /* Floating 3-Tab PC Soft Keyboard Panel (Input / Shortcuts / Full PC Keys) */
     .desk-kb-bar {
       position: fixed;
-      left: 12px;
-      right: 76px;
-      bottom: 12px;
+      left: 10px;
+      right: 74px;
+      bottom: 10px;
       z-index: 47;
-      background: rgba(20, 23, 32, 0.94);
+      background: rgba(16, 18, 24, 0.94);
       border: 1px solid rgba(255,255,255,0.16);
-      border-radius: 14px;
-      padding: 8px 10px;
+      border-radius: 16px;
+      padding: 10px 12px;
       display: none;
-      align-items: center;
+      flex-direction: column;
       gap: 8px;
-      backdrop-filter: blur(10px);
+      backdrop-filter: blur(18px);
+      color: #f3f4f6;
+      box-shadow: 0 18px 46px rgba(0,0,0,0.55);
     }
     .desk-kb-bar.open { display: flex; }
+    .desk-kb-tabs { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid rgba(255,255,255,0.09); padding-bottom: 7px; }
+    .desk-kb-tab { border: none; background: transparent; color: #94a3b8; padding: 4px 11px; border-radius: 8px; font-size: 12px; font-weight: 700; }
+    .desk-kb-tab.active { background: #ffd600; color: #111111; }
+    .desk-kb-pane { display: none; gap: 6px; }
+    .desk-kb-pane.open { display: flex; flex-direction: column; }
+    .desk-kb-row { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+    .desk-kb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 5px; }
+    .desk-key {
+      border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(255,255,255,0.07);
+      color: #f1f5f9;
+      padding: 7px 6px;
+      border-radius: 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      text-align: center;
+    }
+    .desk-key:active { transform: scale(0.95); background: rgba(255,255,255,0.2); }
+    .desk-key.mod-on { background: #ffd600; color: #111111; border-color: #ffd600; }
     .desk-kb-bar input {
       background: rgba(255,255,255,0.08);
       border-color: rgba(255,255,255,0.14);
       color: #ffffff;
+    }
+
+    /* Floating Draggable Virtual Mouse (UU Remote style) */
+    .desk-vmouse {
+      position: fixed;
+      left: 22px;
+      bottom: 26px;
+      z-index: 46;
+      width: 112px;
+      background: rgba(244, 245, 248, 0.90);
+      backdrop-filter: blur(18px);
+      border: 1.5px solid rgba(17, 17, 17, 0.22);
+      border-radius: 26px;
+      padding: 6px;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+      display: none;
+      flex-direction: column;
+      gap: 5px;
+      touch-action: none;
+      user-select: none;
+    }
+    .desk-vmouse.open { display: flex; }
+    .vm-btns { display: grid; grid-template-columns: 1fr 28px 1fr; gap: 4px; height: 56px; }
+    .vm-btn {
+      border: 1px solid rgba(17,17,17,0.16);
+      background: rgba(255,255,255,0.92);
+      color: #111111;
+      border-radius: 16px 6px 6px 12px;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 0;
+    }
+    .vm-btn.right { border-radius: 6px 16px 12px 6px; }
+    .vm-btn:active { background: #ffd600; }
+    .vm-wheel { display: flex; flex-direction: column; gap: 3px; }
+    .vm-wheel button {
+      flex: 1; padding: 0; border-radius: 7px; font-size: 10px;
+      background: #141414; color: #ffd600; border: none;
+    }
+    .vm-grip {
+      text-align: center; font-size: 10px; font-weight: 700; color: #52525b;
+      padding: 2px 0; cursor: move; letter-spacing: 1px;
+    }
+
+    /* File Transfer Modal on Desktop Stage */
+    .desk-file-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.58);
+      backdrop-filter: blur(6px);
+      z-index: 52;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+    .desk-file-bg.open { display: flex; }
+    .desk-file-card {
+      width: min(620px, 94vw);
+      max-height: 88vh;
+      background: #141720;
+      color: #f3f4f6;
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 18px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow: hidden;
+    }
+    .desk-file-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-height: 160px;
+    }
+    .desk-file-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.05);
+      font-size: 12.5px;
+    }
+    .desk-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+    .desk-toggle-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,0.05); font-size: 12px;
     }
 
     @media (max-width: 820px) {
@@ -1293,6 +1406,10 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="6" y1="9" x2="6.01" y2="9"/><line x1="10" y1="9" x2="10.01" y2="9"/><line x1="14" y1="9" x2="14.01" y2="9"/><line x1="18" y1="9" x2="18.01" y2="9"/><line x1="7" y1="15" x2="17" y2="15"/></svg>
             <span>键盘</span>
           </button>
+          <button class="desk-tool" id="btnDeskFileOpen" type="button">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            <span>文件</span>
+          </button>
           <button class="desk-tool" data-dkey="WIN_D" type="button">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
             <span>桌面</span>
@@ -1308,14 +1425,110 @@
         </button>
       </aside>
 
-      <!-- Floating Keyboard Input Bar -->
-      <form class="desk-kb-bar" id="deskTextForm">
-        <input type="text" id="deskTextInput" placeholder="输入中文或英文发送到电脑..." autocomplete="off" />
-        <button type="submit" class="primary" style="background:#ffffff;color:#0b0c10;border-color:#ffffff;">发送</button>
-        <button type="button" data-dkey="ENTER" class="desk-opt">回车</button>
-        <button type="button" data-dkey="BACKSPACE" class="desk-opt">退格</button>
-        <button type="button" id="btnDeskKbClose" class="desk-opt">收起</button>
-      </form>
+      <!-- Floating Draggable Virtual Mouse -->
+      <div class="desk-vmouse" id="deskVirtMouse">
+        <div class="vm-btns">
+          <button type="button" class="vm-btn" id="btnVmLeft">左键</button>
+          <div class="vm-wheel">
+            <button type="button" id="btnVmWheelUp">▲</button>
+            <button type="button" id="btnVmWheelDown">▼</button>
+          </div>
+          <button type="button" class="vm-btn right" id="btnVmRight">右键</button>
+        </div>
+        <div class="vm-grip" id="deskVmGrip">按住拖动鼠标</div>
+      </div>
+
+      <!-- 3-Tab PC Soft Keyboard Panel (Input / Shortcuts / Full PC Keys) -->
+      <div class="desk-kb-bar" id="deskTextForm">
+        <div class="desk-kb-tabs">
+          <button type="button" class="desk-kb-tab active" data-dkbtab="ime">输入法</button>
+          <button type="button" class="desk-kb-tab" data-dkbtab="shortcuts">快捷键</button>
+          <button type="button" class="desk-kb-tab" data-dkbtab="pckeys">电脑键盘</button>
+          <button type="button" id="btnDeskKbClose" class="desk-opt" style="margin-left:auto;padding:4px 10px;font-size:11.5px;">收起</button>
+        </div>
+
+        <form class="desk-kb-pane open" id="deskKbPaneIme">
+          <div class="desk-kb-row">
+            <input type="text" id="deskTextInput" placeholder="输入中文或英文发送到电脑..." autocomplete="off" />
+            <button type="submit" class="primary" style="background:#ffd600;color:#111111;border-color:#ffd600;">发送</button>
+            <button type="button" data-dkey="ENTER" class="desk-opt">回车</button>
+            <button type="button" data-dkey="BACKSPACE" class="desk-opt">退格</button>
+          </div>
+        </form>
+
+        <div class="desk-kb-pane" id="deskKbPaneShortcuts">
+          <div class="desk-kb-grid" style="grid-template-columns:repeat(auto-fill,minmax(84px,1fr));">
+            <button type="button" class="desk-key" data-dcombo="CTRL,C">Ctrl+C</button>
+            <button type="button" class="desk-key" data-dcombo="CTRL,V">Ctrl+V</button>
+            <button type="button" class="desk-key" data-dcombo="CTRL,A">Ctrl+A</button>
+            <button type="button" class="desk-key" data-dcombo="CTRL,Z">Ctrl+Z</button>
+            <button type="button" class="desk-key" data-dcombo="CTRL,S">Ctrl+S</button>
+            <button type="button" class="desk-key" data-dcombo="ALT,TAB">Alt+Tab</button>
+            <button type="button" class="desk-key" data-dcombo="ALT,F4">Alt+F4</button>
+            <button type="button" class="desk-key" data-dcombo="WIN,E">文件资源</button>
+            <button type="button" class="desk-key" data-dcombo="WIN,D">显示桌面</button>
+            <button type="button" class="desk-key" data-dcombo="CTRL,SHIFT,ESC">任务管理</button>
+          </div>
+        </div>
+
+        <div class="desk-kb-pane" id="deskKbPanePckeys">
+          <div class="desk-kb-row">
+            <span style="font-size:11px;color:#94a3b8;">组合锁定:</span>
+            <button type="button" class="desk-key" data-dmod="CTRL">Ctrl</button>
+            <button type="button" class="desk-key" data-dmod="SHIFT">Shift</button>
+            <button type="button" class="desk-key" data-dmod="ALT">Alt</button>
+            <button type="button" class="desk-key" data-dmod="WIN">Win</button>
+            <button type="button" class="desk-key" data-dpckey="ESC">Esc</button>
+            <button type="button" class="desk-key" data-dpckey="TAB">Tab</button>
+            <button type="button" class="desk-key" data-dpckey="DEL">Del</button>
+            <button type="button" class="desk-key" data-dpckey="HOME">Home</button>
+            <button type="button" class="desk-key" data-dpckey="END">End</button>
+            <button type="button" class="desk-key" data-dpckey="PGUP">PgUp</button>
+            <button type="button" class="desk-key" data-dpckey="PGDN">PgDn</button>
+          </div>
+          <div class="desk-kb-grid">
+            <button type="button" class="desk-key" data-dpckey="F1">F1</button>
+            <button type="button" class="desk-key" data-dpckey="F2">F2</button>
+            <button type="button" class="desk-key" data-dpckey="F3">F3</button>
+            <button type="button" class="desk-key" data-dpckey="F4">F4</button>
+            <button type="button" class="desk-key" data-dpckey="F5">F5</button>
+            <button type="button" class="desk-key" data-dpckey="F6">F6</button>
+            <button type="button" class="desk-key" data-dpckey="F7">F7</button>
+            <button type="button" class="desk-key" data-dpckey="F8">F8</button>
+            <button type="button" class="desk-key" data-dpckey="F9">F9</button>
+            <button type="button" class="desk-key" data-dpckey="F10">F10</button>
+            <button type="button" class="desk-key" data-dpckey="F11">F11</button>
+            <button type="button" class="desk-key" data-dpckey="F12">F12</button>
+            <button type="button" class="desk-key" data-dpckey="LEFT">←</button>
+            <button type="button" class="desk-key" data-dpckey="UP">↑</button>
+            <button type="button" class="desk-key" data-dpckey="DOWN">↓</button>
+            <button type="button" class="desk-key" data-dpckey="RIGHT">→</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bidirectional File Transfer Modal -->
+      <div class="desk-file-bg" id="deskFileBg">
+        <div class="desk-file-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <b style="font-size:15px;">文件互传（手机 &lt;-&gt; 电脑）</b>
+            <div style="display:flex;gap:6px;">
+              <label class="desk-opt" style="background:#ffd600;color:#111111;border-color:#ffd600;cursor:pointer;">
+                上传手机文件
+                <input type="file" id="deskFileUploadInput" style="display:none;" multiple />
+              </label>
+              <button type="button" id="btnDeskFileClose" class="desk-opt" style="padding:5px 10px;">关闭</button>
+            </div>
+          </div>
+          <div id="deskFileShortcuts" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+          <div style="display:flex;align-items:center;gap:8px;font-family:monospace;font-size:11.5px;color:#94a3b8;">
+            <button type="button" id="btnDeskFileUp" class="desk-opt" style="padding:4px 9px;">上一级</button>
+            <span id="deskFilePath" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">读取中...</span>
+          </div>
+          <div class="desk-file-list" id="deskFileList"></div>
+          <div id="deskFileStatus" style="font-size:11.5px;color:#34d399;min-height:16px;"></div>
+        </div>
+      </div>
 
       <!-- Professional Operations Drawer -->
       <div class="desk-drawer-bg" id="deskDrawerBg">
@@ -1326,7 +1539,19 @@
           </h3>
 
           <div>
-            <div class="desk-sec-title">触控点击模式</div>
+            <div class="desk-sec-title">操控模式</div>
+            <div class="desk-seg-2">
+              <button id="btnDeskModeTouch" class="desk-opt active" type="button">屏幕触控</button>
+              <button id="btnDeskModeTrackpad" class="desk-opt" type="button">鼠标指针</button>
+            </div>
+            <label class="desk-toggle-row" style="margin-top:6px;cursor:pointer;">
+              <span>显示悬浮虚拟鼠标</span>
+              <input type="checkbox" id="chkDeskVirtMouse" style="width:auto;" />
+            </label>
+          </div>
+
+          <div>
+            <div class="desk-sec-title">单点点击行为</div>
             <div class="desk-seg-2">
               <button id="btnDeskLeft" class="desk-opt active" type="button">左键模式</button>
               <button id="btnDeskRight" class="desk-opt" type="button">右键模式</button>
@@ -1343,12 +1568,26 @@
           </div>
 
           <div>
-            <div class="desk-sec-title">系统快捷操作</div>
+            <div class="desk-sec-title">安全与隐私</div>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              <label class="desk-toggle-row" style="cursor:pointer;">
+                <span>被控端静音运行（断开恢复）</span>
+                <input type="checkbox" id="chkDeskMute" style="width:auto;" />
+              </label>
+              <label class="desk-toggle-row" style="cursor:pointer;">
+                <span>断开远控后自动锁屏</span>
+                <input type="checkbox" id="chkDeskLockOnExit" style="width:auto;" />
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <div class="desk-sec-title">快捷工具与电源</div>
             <div class="desk-seg-2">
-              <button class="desk-opt" data-dkey="WIN" type="button">开始菜单</button>
+              <button class="desk-opt" id="btnDeskDrawerFiles" type="button">文件互传</button>
               <button class="desk-opt" data-dkey="TASKMGR" type="button">任务管理器</button>
-              <button class="desk-opt" data-dkey="LOCK" type="button">锁定桌面</button>
-              <button class="desk-opt" data-dkey="ESC" type="button">Esc 键</button>
+              <button class="desk-opt" data-dkey="LOCK" type="button">立即锁屏</button>
+              <button class="desk-opt" data-dkey="WIN" type="button">开始菜单</button>
             </div>
           </div>
 
@@ -2829,10 +3068,17 @@
         loadDesktopStream();
       }
 
-      function exitToHomeOrConnect() {
+      async function exitToHomeOrConnect() {
         stopDesktopStream();
         try { stopH264Stream(); } catch {}
         try { stopAudioStream(); } catch {}
+        if ($("chkDeskMute") && $("chkDeskMute").checked) {
+          $("chkDeskMute").checked = false;
+          await api("/api/desktop/mute", { method: "POST", body: JSON.stringify({ mute: false }) }).catch(() => {});
+        }
+        if ($("chkDeskLockOnExit") && $("chkDeskLockOnExit").checked) {
+          await api("/api/desktop/power", { method: "POST", body: JSON.stringify({ action: "lock" }) }).catch(() => {});
+        }
         if (window.AndroidBridge && typeof window.AndroidBridge.exitRemote === "function") {
           window.AndroidBridge.exitRemote();
           return;
@@ -2874,7 +3120,12 @@
         }
       }
 
-      // Desktop mouse/touch, drawer & keyboard controls
+      // Desktop mouse/touch, trackpad pointer, virtual mouse, 3-tab keyboard, file transfer & privacy controls
+      let deskTrackpadMode = false;
+      let deskCurX = 960;
+      let deskCurY = 540;
+      const deskModLocks = new Set();
+
       $("btnDeskMenu").onclick = () => $("deskDrawerBg").classList.add("open");
       $("btnDeskDrawerClose").onclick = () => $("deskDrawerBg").classList.remove("open");
       $("deskDrawerBg").onclick = (ev) => {
@@ -2882,9 +3133,177 @@
       };
       $("btnDeskKbToggle").onclick = () => {
         const open = $("deskTextForm").classList.toggle("open");
-        if (open) $("deskTextInput").focus();
+        if (open && $("deskKbPaneIme").classList.contains("open")) $("deskTextInput").focus();
       };
       $("btnDeskKbClose").onclick = () => $("deskTextForm").classList.remove("open");
+
+      // 3-Tab Keyboard Switcher + Modifiers + Shortcuts
+      document.querySelectorAll("[data-dkbtab]").forEach((btn) => {
+        btn.onclick = () => {
+          const tab = btn.dataset.dkbtab;
+          document.querySelectorAll("[data-dkbtab]").forEach((b) => b.classList.toggle("active", b === btn));
+          $("deskKbPaneIme").classList.toggle("open", tab === "ime");
+          $("deskKbPaneShortcuts").classList.toggle("open", tab === "shortcuts");
+          $("deskKbPanePckeys").classList.toggle("open", tab === "pckeys");
+          if (tab === "ime") $("deskTextInput").focus();
+        };
+      });
+      document.querySelectorAll("[data-dcombo]").forEach((btn) => {
+        btn.onclick = () => {
+          const keys = btn.dataset.dcombo.split(",");
+          api("/api/desktop/combo", { method: "POST", body: JSON.stringify({ keys }) });
+        };
+      });
+      document.querySelectorAll("[data-dmod]").forEach((btn) => {
+        btn.onclick = () => {
+          const m = btn.dataset.dmod;
+          if (deskModLocks.has(m)) deskModLocks.delete(m);
+          else deskModLocks.add(m);
+          btn.classList.toggle("mod-on", deskModLocks.has(m));
+        };
+      });
+      document.querySelectorAll("[data-dpckey]").forEach((btn) => {
+        btn.onclick = () => {
+          const keys = [...deskModLocks, btn.dataset.dpckey];
+          api("/api/desktop/combo", { method: "POST", body: JSON.stringify({ keys }) });
+        };
+      });
+
+      // Touch vs Trackpad Pointer Mode + Floating Virtual Mouse
+      $("btnDeskModeTouch").onclick = () => {
+        deskTrackpadMode = false;
+        $("btnDeskModeTouch").classList.add("active");
+        $("btnDeskModeTrackpad").classList.remove("active");
+      };
+      $("btnDeskModeTrackpad").onclick = () => {
+        deskTrackpadMode = true;
+        $("btnDeskModeTrackpad").classList.add("active");
+        $("btnDeskModeTouch").classList.remove("active");
+        $("chkDeskVirtMouse").checked = true;
+        $("deskVirtMouse").classList.add("open");
+      };
+      $("chkDeskVirtMouse").onchange = () => {
+        $("deskVirtMouse").classList.toggle("open", $("chkDeskVirtMouse").checked);
+      };
+      $("btnVmLeft").onclick = () => api("/api/desktop/click", { method: "POST", body: JSON.stringify({ x: deskCurX, y: deskCurY, right: false, dbl: false }) });
+      $("btnVmRight").onclick = () => api("/api/desktop/click", { method: "POST", body: JSON.stringify({ x: deskCurX, y: deskCurY, right: true, dbl: false }) });
+      $("btnVmWheelUp").onclick = () => api("/api/desktop/scroll", { method: "POST", body: JSON.stringify({ x: -1, y: -1, delta: 240 }) });
+      $("btnVmWheelDown").onclick = () => api("/api/desktop/scroll", { method: "POST", body: JSON.stringify({ x: -1, y: -1, delta: -240 }) });
+
+      // Draggable Virtual Mouse Grip
+      (() => {
+        const vm = $("deskVirtMouse");
+        const grip = $("deskVmGrip");
+        if (!vm || !grip) return;
+        let dragSt = null;
+        grip.addEventListener("pointerdown", (ev) => {
+          grip.setPointerCapture(ev.pointerId);
+          const r = vm.getBoundingClientRect();
+          dragSt = { sx: ev.clientX, sy: ev.clientY, left: r.left, top: r.top };
+        });
+        grip.addEventListener("pointermove", (ev) => {
+          if (!dragSt) return;
+          vm.style.left = Math.max(4, Math.min(window.innerWidth - 120, dragSt.left + ev.clientX - dragSt.sx)) + "px";
+          vm.style.top = Math.max(4, Math.min(window.innerHeight - 96, dragSt.top + ev.clientY - dragSt.sy)) + "px";
+          vm.style.bottom = "auto";
+        });
+        grip.addEventListener("pointerup", () => { dragSt = null; });
+      })();
+
+      // Security & Privacy: Mute Host Audio
+      $("chkDeskMute").onchange = () => {
+        api("/api/desktop/mute", { method: "POST", body: JSON.stringify({ mute: $("chkDeskMute").checked }) }).catch(() => {});
+      };
+
+      // Bidirectional File Transfer Modal
+      let curFileDir = "";
+      let curFileParent = "";
+      function fmtBytes(n) {
+        if (n < 1024) return n + " B";
+        if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
+        if (n < 1073741824) return (n / 1048576).toFixed(1) + " MB";
+        return (n / 1073741824).toFixed(2) + " GB";
+      }
+      async function loadDeskFiles(dir = "") {
+        $("deskFileStatus").textContent = "读取目录中...";
+        try {
+          const qs = dir ? ("?dir=" + encodeURIComponent(dir)) : "";
+          const data = await api("/api/files/list" + qs);
+          curFileDir = data.dir || "";
+          curFileParent = data.parent || "";
+          $("deskFilePath").textContent = curFileDir;
+          $("btnDeskFileUp").disabled = !curFileParent;
+          const scBox = $("deskFileShortcuts");
+          scBox.innerHTML = "";
+          for (const sc of (data.shortcuts || [])) {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "desk-opt" + (sc.path === curFileDir ? " active" : "");
+            b.style.padding = "4px 10px";
+            b.textContent = sc.name;
+            b.onclick = () => loadDeskFiles(sc.path);
+            scBox.appendChild(b);
+          }
+          const listBox = $("deskFileList");
+          listBox.innerHTML = "";
+          for (const it of (data.entries || [])) {
+            const row = document.createElement("div");
+            row.className = "desk-file-row";
+            const nameSpan = document.createElement("span");
+            nameSpan.className = "desk-file-name";
+            nameSpan.textContent = (it.isDir ? "[目录] " : "") + it.name;
+            const actBtn = document.createElement("button");
+            actBtn.type = "button";
+            actBtn.className = "desk-opt";
+            actBtn.style.padding = "4px 10px";
+            if (it.isDir) {
+              actBtn.textContent = "打开";
+              actBtn.onclick = () => loadDeskFiles(it.path);
+            } else {
+              actBtn.textContent = `下载 (${fmtBytes(it.size)})`;
+              actBtn.onclick = () => {
+                window.open("/api/files/download?path=" + encodeURIComponent(it.path), "_blank");
+              };
+            }
+            row.appendChild(nameSpan);
+            row.appendChild(actBtn);
+            listBox.appendChild(row);
+          }
+          $("deskFileStatus").textContent = `共 ${(data.entries || []).length} 项`;
+        } catch (e) {
+          $("deskFileStatus").textContent = "读取失败: " + (e.message || e);
+        }
+      }
+      function openDeskFileModal() {
+        $("deskDrawerBg").classList.remove("open");
+        $("deskFileBg").classList.add("open");
+        loadDeskFiles(curFileDir);
+      }
+      $("btnDeskFileOpen").onclick = openDeskFileModal;
+      $("btnDeskDrawerFiles").onclick = openDeskFileModal;
+      $("btnDeskFileClose").onclick = () => $("deskFileBg").classList.remove("open");
+      $("btnDeskFileUp").onclick = () => { if (curFileParent) loadDeskFiles(curFileParent); };
+      $("deskFileUploadInput").onchange = async (ev) => {
+        const files = Array.from(ev.target.files || []);
+        if (!files.length) return;
+        for (const f of files) {
+          $("deskFileStatus").textContent = `正在上传 ${f.name} (${fmtBytes(f.size)})...`;
+          try {
+            const resp = await fetch(`/api/files/upload?dir=${encodeURIComponent(curFileDir)}&name=${encodeURIComponent(f.name)}`, {
+              method: "POST",
+              body: f,
+            });
+            if (!resp.ok) throw new Error("HTTP " + resp.status);
+          } catch (e) {
+            $("deskFileStatus").textContent = `上传失败: ${e.message}`;
+            return;
+          }
+        }
+        ev.target.value = "";
+        $("deskFileStatus").textContent = `已成功上传 ${files.length} 个文件到电脑`;
+        loadDeskFiles(curFileDir);
+      };
+
       $("btnDeskLeft").onclick = () => {
         deskRightMode = false;
         $("btnDeskLeft").classList.add("active");
@@ -2917,7 +3336,7 @@
       document.querySelectorAll("[data-dkey]").forEach((btn) => {
         btn.onclick = () => api("/api/desktop/key", { method: "POST", body: JSON.stringify({ key: btn.dataset.dkey }) });
       });
-      $("deskTextForm").onsubmit = async (ev) => {
+      $("deskKbPaneIme").onsubmit = async (ev) => {
         ev.preventDefault();
         const txt = $("deskTextInput").value;
         if (!txt) return;
@@ -2928,6 +3347,7 @@
       function bindDesktopPointer(targetEl) {
         let dDown = null;
         let dLastClickTs = 0;
+        let lastMoveSent = 0;
         const mapDesktopCoord = (ev) => {
           const dev = activeDevice();
           const rect = targetEl.getBoundingClientRect();
@@ -2940,20 +3360,48 @@
         };
         targetEl.addEventListener("pointerdown", (ev) => {
           targetEl.setPointerCapture(ev.pointerId);
-          dDown = { ...mapDesktopCoord(ev), ts: Date.now(), button: ev.button };
+          const pt = mapDesktopCoord(ev);
+          dDown = { ...pt, clientX: ev.clientX, clientY: ev.clientY, startCurX: deskCurX, startCurY: deskCurY, ts: Date.now(), button: ev.button, moved: false };
+        });
+        targetEl.addEventListener("pointermove", (ev) => {
+          if (!dDown || !deskTrackpadMode) return;
+          const dx = ev.clientX - dDown.clientX;
+          const dy = ev.clientY - dDown.clientY;
+          if (Math.hypot(dx, dy) > 4) dDown.moved = true;
+          const dev = activeDevice();
+          const maxW = (dev && dev.width) || 1920;
+          const maxH = (dev && dev.height) || 1080;
+          deskCurX = Math.max(0, Math.min(maxW - 1, Math.round(dDown.startCurX + dx * 2.1)));
+          deskCurY = Math.max(0, Math.min(maxH - 1, Math.round(dDown.startCurY + dy * 2.1)));
+          const now = Date.now();
+          if (now - lastMoveSent >= 28) {
+            lastMoveSent = now;
+            api("/api/desktop/move", { method: "POST", body: JSON.stringify({ x: deskCurX, y: deskCurY }) });
+          }
         });
         targetEl.addEventListener("pointerup", (ev) => {
           if (!dDown) return;
           const up = mapDesktopCoord(ev);
-          const dist = Math.hypot(up.x - dDown.x, up.y - dDown.y);
           const right = deskRightMode || dDown.button === 2;
-          if (dist > 18) {
-            api("/api/desktop/drag", { method: "POST", body: JSON.stringify({ x1: dDown.x, y1: dDown.y, x2: up.x, y2: up.y }) });
+          if (deskTrackpadMode) {
+            if (!dDown.moved) {
+              const now = Date.now();
+              const dbl = !right && (now - dLastClickTs < 340);
+              dLastClickTs = dbl ? 0 : now;
+              api("/api/desktop/click", { method: "POST", body: JSON.stringify({ x: deskCurX, y: deskCurY, right, dbl }) });
+            }
           } else {
-            const now = Date.now();
-            const dbl = !right && (now - dLastClickTs < 340);
-            dLastClickTs = dbl ? 0 : now;
-            api("/api/desktop/click", { method: "POST", body: JSON.stringify({ x: up.x, y: up.y, right, dbl }) });
+            deskCurX = up.x;
+            deskCurY = up.y;
+            const dist = Math.hypot(up.x - dDown.x, up.y - dDown.y);
+            if (dist > 18) {
+              api("/api/desktop/drag", { method: "POST", body: JSON.stringify({ x1: dDown.x, y1: dDown.y, x2: up.x, y2: up.y }) });
+            } else {
+              const now = Date.now();
+              const dbl = !right && (now - dLastClickTs < 340);
+              dLastClickTs = dbl ? 0 : now;
+              api("/api/desktop/click", { method: "POST", body: JSON.stringify({ x: up.x, y: up.y, right, dbl }) });
+            }
           }
           dDown = null;
         });
