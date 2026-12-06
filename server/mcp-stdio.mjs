@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// CatEacc/android-remote | https://github.com/CatEacc/android-remote | Channel: https://t.me/CatCryptoMaster
 /**
  * android-remote MCP Stdio Bridge
  * Forwards JSON-RPC 2.0 lines from stdin to a running android-remote HTTP server (/mcp).

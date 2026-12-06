@@ -1,3 +1,4 @@
+// CatEacc/android-remote | https://github.com/CatEacc/android-remote | Channel: https://t.me/CatCryptoMaster
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";

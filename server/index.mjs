@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// CatEacc/android-remote | https://github.com/CatEacc/android-remote | Channel: https://t.me/CatCryptoMaster
 /**
  * android-remote Server — Multi-Device Android Control Plane + Built-in MCP Server
  * Zero third-party dependencies (Node.js 20+ ESM).

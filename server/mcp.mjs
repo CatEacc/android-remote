@@ -1,3 +1,4 @@
+// CatEacc/android-remote | https://github.com/CatEacc/android-remote | Channel: https://t.me/CatCryptoMaster
 /**
  * android-remote Built-in Model Context Protocol (MCP) Server
  * Implements JSON-RPC 2.0 (2024-11-05) over Streamable HTTP (/mcp) and stdio.

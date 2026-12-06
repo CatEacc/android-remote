@@ -1,3 +1,4 @@
+// CatEacc/android-remote | https://github.com/CatEacc/android-remote | Channel: https://t.me/CatCryptoMaster
 /**
  * Minimal, zero-dependency QR Code SVG generator (Byte mode, ECC Level L, Versions 1..6).
  * Sufficient for Android Wireless ADB QR payloads (~40-60 bytes):
