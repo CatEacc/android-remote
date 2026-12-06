@@ -1154,14 +1154,14 @@ async function autoReconnectPairedWireless() {
     const info = await adb.isAdbAvailable();
     if (!info?.ok) return;
     const [existing, services] = await Promise.all([
-      adb.listDevices().catch(() => []),
-      adb.discoverMdnsServices().catch(() => []),
+      adb.listAdbDevices().catch(() => []),
+      adb.listMdnsServices().catch(() => []),
     ]);
     const connectedIds = new Set(existing.map((d) => d.id));
     for (const svc of services) {
-      if (svc.type !== "_adb-tls-connect._tcp" || !svc.address) continue;
-      if (connectedIds.has(svc.address)) continue;
-      await adb.connectWirelessAdb(svc.address).catch(() => {});
+      if (svc.type !== "_adb-tls-connect._tcp" || !svc.hostPort) continue;
+      if (connectedIds.has(svc.hostPort)) continue;
+      await adb.connectWirelessAdb(svc.hostPort).catch(() => {});
     }
   } catch {
     // ignore background scan errors
