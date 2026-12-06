@@ -211,6 +211,62 @@ export async function setPhysicalScreenPower(deviceId, on) {
   return out.trim();
 }
 
+export async function dumpUiTree(deviceId) {
+  await runAdb(["-s", deviceId, "shell", "uiautomator", "dump", "/data/local/tmp/ui.xml"], { timeout: 10000 });
+  const xml = await runAdb(["-s", deviceId, "shell", "cat", "/data/local/tmp/ui.xml"], {
+    timeout: 8000,
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  const nodes = [];
+  const nodeRe = /<node\s+([^>]+?)\/?>/g;
+  const attr = (s, name) => {
+    const m = s.match(new RegExp(`${name}="([^"]*)"`));
+    return m ? m[1] : "";
+  };
+  let m;
+  while ((m = nodeRe.exec(xml)) !== null) {
+    const raw = m[1];
+    const text = attr(raw, "text").trim();
+    const desc = attr(raw, "content-desc").trim();
+    const resId = attr(raw, "resource-id").trim();
+    const clickable = attr(raw, "clickable") === "true";
+    const bounds = attr(raw, "bounds");
+    if (!text && !desc && !clickable) continue;
+    const bm = bounds.match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
+    if (!bm) continue;
+    const x1 = Number(bm[1]);
+    const y1 = Number(bm[2]);
+    const x2 = Number(bm[3]);
+    const y2 = Number(bm[4]);
+    if (x2 <= x1 || y2 <= y1) continue;
+    nodes.push({
+      text,
+      desc,
+      id: resId ? resId.split("/").pop() : "",
+      clickable,
+      cx: Math.round((x1 + x2) / 2),
+      cy: Math.round((y1 + y2) / 2),
+      bounds,
+    });
+  }
+  return nodes;
+}
+
+export async function getLogcat(deviceId, { lines = 80, filter = "" } = {}) {
+  const n = Math.max(10, Math.min(500, Number(lines) || 80));
+  const raw = await runAdb(["-s", deviceId, "logcat", "-d", "-t", String(n)], {
+    timeout: 8000,
+    maxBuffer: 8 * 1024 * 1024,
+  });
+  if (!filter) return raw.trim();
+  const q = String(filter).toLowerCase();
+  return raw
+    .split(/\r?\n/)
+    .filter((l) => l.toLowerCase().includes(q))
+    .join("\n")
+    .trim();
+}
+
 export async function readVirtualDisplayMeta(deviceId) {
   const out = await runAdb(["-s", deviceId, "shell", "cat", "/data/local/tmp/android-remote-vd.txt"], { timeout: 3000 }).catch(() => "");
   const m = out.match(/displayId=(\d+)\s+width=(\d+)\s+height=(\d+)/);

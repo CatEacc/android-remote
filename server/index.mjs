@@ -197,6 +197,23 @@ const controller = {
     }
     await adb.launchApp(deviceId, pkg, displayId);
   },
+
+  async dumpUiTree(deviceId) {
+    if (deviceId === demoState.id) {
+      return [
+        { text: "Settings", desc: "Settings", id: "btn_settings", clickable: true, cx: 142, cy: 365, bounds: "[24,308][260,422]" },
+        { text: "Telegram", desc: "Telegram", id: "btn_tg", clickable: true, cx: 398, cy: 365, bounds: "[280,308][516,422]" },
+      ];
+    }
+    return await adb.dumpUiTree(deviceId);
+  },
+
+  async getLogcat(deviceId, opts = {}) {
+    if (deviceId === demoState.id) {
+      return demoState.logs.join("\n");
+    }
+    return await adb.getLogcat(deviceId, opts);
+  },
 };
 
 // ================= Wireless ADB QR Pairing Sessions =================
@@ -350,7 +367,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, {
         ok: true,
         name: "android-remote",
-        version: "0.1.0",
+        version: "1.0.0",
         adb: adbInfo,
         deviceCount: devices.length,
         mcpEndpoint: `http://${HOST}:${PORT}/mcp`,
@@ -405,11 +422,21 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    // 6. Per-device frame, H.264 stream (main / virtual), audio stream, screen power & control endpoints
-    const m = pathname.match(/^\/api\/devices\/([^/]+)\/(frame|h264|audio|virtual|screen|tap|swipe|text|key|apps|launch)$/);
+    // 6. Per-device frame, H.264 stream (main / virtual), audio stream, screen power, UI tree, logcat & control endpoints
+    const m = pathname.match(/^\/api\/devices\/([^/]+)\/(frame|h264|audio|virtual|screen|ui-tree|logcat|tap|swipe|text|key|apps|launch)$/);
     if (m) {
       const deviceId = decodeURIComponent(m[1]);
       const action = m[2];
+      if (req.method === "GET" && action === "ui-tree") {
+        const nodes = await controller.dumpUiTree(deviceId);
+        return sendJson(res, 200, { ok: true, count: nodes.length, nodes });
+      }
+      if (req.method === "GET" && action === "logcat") {
+        const lines = Number(url.searchParams.get("lines") || 80);
+        const filter = url.searchParams.get("filter") || "";
+        const log = await controller.getLogcat(deviceId, { lines, filter });
+        return sendJson(res, 200, { ok: true, log });
+      }
       if (req.method === "POST" && action === "screen") {
         const body = await readJsonBody(req);
         if (deviceId === demoState.id) return sendJson(res, 200, { ok: true, output: "DEMO_OK" });

@@ -99,6 +99,31 @@ export const MCP_TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: "dump_ui_tree",
+    description: "Inspect the current Android screen accessibility/UI hierarchy via uiautomator, returning exact text, content-desc, resource-id, clickable state, bounds, and center coordinates (cx, cy) for accurate tapping without guessing pixels.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        device_id: { type: "string" },
+        query: { type: "string", description: "Optional case-insensitive filter on text, desc, or id." },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_logcat",
+    description: "Read recent Android logcat lines for debugging app crashes, network errors, or runtime behavior.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        device_id: { type: "string" },
+        lines: { type: "number", description: "Number of recent log lines (default 80, max 500)" },
+        filter: { type: "string", description: "Optional case-insensitive keyword filter" },
+      },
+      additionalProperties: false,
+    },
+  },
 ];
 
 export async function handleMcpRpc(rpc, controller) {
@@ -111,7 +136,7 @@ export async function handleMcpRpc(rpc, controller) {
       result: {
         protocolVersion: "2024-11-05",
         capabilities: { tools: {} },
-        serverInfo: { name: "android-remote-mcp", version: "0.1.0" },
+        serverInfo: { name: "android-remote-mcp", version: "1.0.0" },
       },
     };
   }
@@ -182,11 +207,31 @@ async function executeTool(name, args, controller) {
   }
   if (name === "list_apps") {
     const apps = await controller.listApps(deviceId);
-    return [{ type: "text", text: JSON.stringify(apps, null, 2) }];
+    const compact = apps.map((a) =>
+      typeof a === "string" ? { packageName: a } : { packageName: a.packageName, label: a.label || a.packageName }
+    );
+    return [{ type: "text", text: JSON.stringify(compact, null, 2) }];
   }
   if (name === "launch_app") {
     await controller.launchApp(deviceId, args.package_name);
     return [{ type: "text", text: `Launched ${args.package_name} on ${deviceId}.` }];
+  }
+  if (name === "dump_ui_tree") {
+    let nodes = await controller.dumpUiTree(deviceId);
+    if (args.query) {
+      const q = String(args.query).toLowerCase();
+      nodes = nodes.filter(
+        (n) =>
+          (n.text || "").toLowerCase().includes(q) ||
+          (n.desc || "").toLowerCase().includes(q) ||
+          (n.id || "").toLowerCase().includes(q)
+      );
+    }
+    return [{ type: "text", text: JSON.stringify({ count: nodes.length, nodes: nodes.slice(0, 120) }, null, 2) }];
+  }
+  if (name === "get_logcat") {
+    const out = await controller.getLogcat(deviceId, { lines: args.lines ?? 80, filter: args.filter || "" });
+    return [{ type: "text", text: out || "(empty logcat)" }];
   }
   throw new Error(`Unknown tool: ${name}`);
 }
