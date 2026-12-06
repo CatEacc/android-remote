@@ -1,6 +1,9 @@
 package site.cateacc.androidremote;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
@@ -21,11 +24,14 @@ import android.widget.FrameLayout;
 
 import org.json.JSONObject;
 
+import java.net.HttpURLConnection;
+import java.net.URL;
+
 /**
  * Android Remote Unified App (Controller + Host in one APK).
- * - Home screen: Monochrome Titanium Dark Glass dashboard (assets/home.html)
+ * - Home screen: Clean light card UI with 3-tab navigation (assets/home.html)
  * - Controller mode: Zero-chrome fullscreen 60 FPS WebView with automatic token cookie
- * - Host mode: Starts/stops foreground HostTunnelService directly from the home toggle
+ * - Host mode: Starts/stops foreground HostTunnelService directly from the Host tab
  */
 public final class MainActivity extends Activity {
 
@@ -37,16 +43,12 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (Build.VERSION.SDK_INT >= 21) {
-            getWindow().setStatusBarColor(Color.parseColor("#06070B"));
-            getWindow().setNavigationBarColor(Color.parseColor("#06070B"));
-        }
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#06070B"));
+        root.setBackgroundColor(Color.parseColor("#F5F7FA"));
 
         webView = new WebView(this);
-        webView.setBackgroundColor(Color.parseColor("#07080B"));
+        webView.setBackgroundColor(Color.parseColor("#F5F7FA"));
         WebSettings ws = webView.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
@@ -63,14 +65,14 @@ public final class MainActivity extends Activity {
         // Floating pill visible only when controlling a remote device to return to APK Home
         btnHomePill = new Button(this);
         btnHomePill.setText("返回首页");
-        btnHomePill.setTextColor(Color.parseColor("#E4E4E7"));
-        btnHomePill.setTextSize(11.5f);
+        btnHomePill.setTextColor(Color.parseColor("#FFFFFF"));
+        btnHomePill.setTextSize(12f);
         btnHomePill.setAllCaps(false);
-        btnHomePill.setPadding(dp(11), dp(4), dp(11), dp(4));
+        btnHomePill.setPadding(dp(12), dp(5), dp(12), dp(5));
         GradientDrawable gd = new GradientDrawable();
-        gd.setColor(Color.parseColor("#CC181A22"));
+        gd.setColor(Color.parseColor("#CC111827"));
         gd.setCornerRadius(dp(999));
-        gd.setStroke(dp(1), Color.parseColor("#3F4454"));
+        gd.setStroke(dp(1), Color.parseColor("#475569"));
         btnHomePill.setBackground(gd);
         btnHomePill.setVisibility(View.GONE);
         btnHomePill.setOnClickListener(v -> showHome());
@@ -84,8 +86,26 @@ public final class MainActivity extends Activity {
         showHome();
     }
 
+    private void applySystemBars(boolean lightMode) {
+        if (Build.VERSION.SDK_INT < 21) return;
+        if (lightMode) {
+            getWindow().setStatusBarColor(Color.parseColor("#F5F7FA"));
+            getWindow().setNavigationBarColor(Color.parseColor("#FFFFFF"));
+            int flags = 0;
+            if (Build.VERSION.SDK_INT >= 23) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (Build.VERSION.SDK_INT >= 26) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            getWindow().getDecorView().setSystemUiVisibility(flags);
+        } else {
+            getWindow().setStatusBarColor(Color.parseColor("#06070B"));
+            getWindow().setNavigationBarColor(Color.parseColor("#06070B"));
+            getWindow().getDecorView().setSystemUiVisibility(0);
+        }
+    }
+
     private void showHome() {
         inRemoteMode = false;
+        applySystemBars(true);
+        webView.setBackgroundColor(Color.parseColor("#F5F7FA"));
         btnHomePill.setVisibility(View.GONE);
         webView.loadUrl("file:///android_asset/home.html");
     }
@@ -116,6 +136,42 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String getClipboardText() {
+            try {
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null && cm.hasPrimaryClip()) {
+                    ClipData clip = cm.getPrimaryClip();
+                    if (clip != null && clip.getItemCount() > 0) {
+                        CharSequence cs = clip.getItemAt(0).coerceToText(MainActivity.this);
+                        return cs != null ? cs.toString().trim() : "";
+                    }
+                }
+            } catch (Throwable ignored) {}
+            return "";
+        }
+
+        @JavascriptInterface
+        public boolean probeOnline(String baseUrl) {
+            HttpURLConnection conn = null;
+            try {
+                String clean = baseUrl == null ? "" : baseUrl.trim();
+                while (clean.endsWith("/")) clean = clean.substring(0, clean.length() - 1);
+                if (clean.isEmpty()) return false;
+                URL u = new URL(clean + "/api/health");
+                conn = (HttpURLConnection) u.openConnection();
+                conn.setConnectTimeout(1500);
+                conn.setReadTimeout(1500);
+                conn.setRequestMethod("GET");
+                int code = conn.getResponseCode();
+                return code >= 200 && code < 500;
+            } catch (Throwable ignored) {
+                return false;
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }
+
+        @JavascriptInterface
         public void openRemote(String url, String token) {
             runOnUiThread(() -> {
                 if (token != null && !token.trim().isEmpty()) {
@@ -125,6 +181,8 @@ public final class MainActivity extends Activity {
                     cm.flush();
                 }
                 inRemoteMode = true;
+                applySystemBars(false);
+                webView.setBackgroundColor(Color.parseColor("#06070B"));
                 btnHomePill.setVisibility(View.VISIBLE);
                 webView.loadUrl(url);
             });
