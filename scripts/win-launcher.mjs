@@ -78,7 +78,25 @@ function hasFirewallRuleForNode(nodeExe) {
   );
   if (res.status !== 0) return false;
   const out = (res.stdout || "").toLowerCase();
-  return out.includes(nodeExe.toLowerCase());
+  if (!out.includes(nodeExe.toLowerCase())) return false;
+
+  // Also ensure Windows did not leave any higher-priority "Action: Block" rule for this node.exe
+  const all = spawnSync(
+    "netsh",
+    ["advfirewall", "firewall", "show", "rule", "name=all", "dir=in", "verbose"],
+    { encoding: "utf8", windowsHide: true, maxBuffer: 16 * 1024 * 1024 }
+  );
+  if (all.status === 0 && all.stdout) {
+    const blocks = all.stdout.split(/(?=Rule Name:)/i);
+    const target = nodeExe.toLowerCase();
+    for (const b of blocks) {
+      const low = b.toLowerCase();
+      if (low.includes(target) && /action:\s*block/i.test(b)) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 function ensureWindowsFirewall() {
@@ -86,9 +104,10 @@ function ensureWindowsFirewall() {
   const nodeExe = path.resolve(process.execPath);
   if (hasFirewallRuleForNode(nodeExe)) return;
 
-  console.log(`  ${YELLOW}[防火墙]${R} 首次运行正在申请放行局域网端口（请在系统弹窗点击 ${GREEN}「是」${R}，仅需一次）...`);
+  console.log(`  ${YELLOW}[防火墙]${R} 检测到防火墙拦截规则，正在清理并放行局域网端口（请在系统弹窗点击 ${GREEN}「是」${R}，仅需一次）...`);
   const escaped = nodeExe.replace(/'/g, "''");
   const inner = [
+    `netsh advfirewall firewall delete rule name=all program='${escaped}' | Out-Null`,
     `netsh advfirewall firewall delete rule name="AR-Remote-Node" | Out-Null`,
     `netsh advfirewall firewall add rule name="AR-Remote-Node" dir=in action=allow program='${escaped}' profile=any enable=yes | Out-Null`,
   ].join("; ");
