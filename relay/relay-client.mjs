@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// CatEacc/android-remote | https://github.com/CatEacc/android-remote | Channel: https://t.me/CatCryptoMaster
 /**
  * android-remote Home Relay Client (Zero Dependencies, Node.js 20+ ESM)
  *

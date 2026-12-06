@@ -1,3 +1,4 @@
+// CatEacc/android-remote | https://github.com/CatEacc/android-remote | Channel: https://t.me/CatCryptoMaster
 /**
  * Minimal zero-dependency RFC 6455 WebSocket framing & handshake helper (Node.js 20+).
  * Used by android-remote VPS Relay Server and Home Agent Client.
