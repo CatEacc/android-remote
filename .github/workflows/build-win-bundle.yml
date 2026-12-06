@@ -31,8 +31,9 @@ jobs:
           # 1. Copy app files and enforce Windows CRLF on launcher .bat
           cp -r server web relay docs package.json README.md LICENSE "$WORK/"
           mkdir -p "$WORK/scripts"
-          cp scripts/win-launcher.mjs "$WORK/scripts/win-launcher.mjs"
+          cp scripts/win-launcher.mjs scripts/win-tray.ps1 scripts/ar.ico "$WORK/scripts/"
           sed 's/\r$//; s/$/\r/' scripts/start-win.bat > "$WORK/双击启动_AR远控.bat"
+          sed 's/\r$//; s/$/\r/' scripts/start-tray.vbs > "$WORK/AR远控_托盘无黑框.vbs"
 
           # 2. Download portable Windows x64 node.exe
           curl -fsSL "https://nodejs.org/dist/${NODE_VER}/node-${NODE_VER}-win-x64.zip" -o build/tmp/node.zip
