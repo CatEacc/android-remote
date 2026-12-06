@@ -6,22 +6,51 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>AR远控</title>
   <style>
-    :root {
-      --bg: #f5f7fa;
-      --card: #ffffff;
-      --card-muted: #f1f3f6;
-      --line: #e9edf2;
-      --text: #111827;
-      --sub: #64748b;
-      --dim: #94a3b8;
-      --blue: #1677ff;
-      --blue-soft: #e8f3ff;
-      --blue-disabled: #b4d2ff;
-      --ok: #10b981;
-      --ok-soft: #e8faf2;
-      --danger: #ef4444;
-      --radius: 18px;
-      --shadow: 0 2px 12px rgba(15, 23, 42, 0.04);
+    :root, html[data-theme="light"] {
+      --bg: #f4f3ee;
+      --dot-grid: rgba(20, 20, 20, 0.08);
+      --card: rgba(255, 255, 255, 0.88);
+      --card-muted: #ebe9e1;
+      --line: rgba(20, 20, 20, 0.14);
+      --hw-border: #141414;
+      --text: #111111;
+      --sub: #52524e;
+      --dim: #787771;
+      --blue: #141414;
+      --blue-soft: #ffd600;
+      --blue-disabled: #c8c6be;
+      --accent: #ffd600;
+      --accent-ink: #111111;
+      --signal: #ff3b1d;
+      --ok: #15803d;
+      --ok-soft: rgba(22, 163, 74, 0.12);
+      --danger: #ff3b1d;
+      --tab-bg: rgba(255, 255, 255, 0.86);
+      --radius: 20px;
+      --shadow: 0 6px 20px rgba(20, 20, 20, 0.06);
+    }
+
+    html[data-theme="dark"] {
+      --bg: #111214;
+      --dot-grid: rgba(255, 255, 255, 0.065);
+      --card: rgba(28, 29, 34, 0.84);
+      --card-muted: #22242a;
+      --line: rgba(255, 255, 255, 0.12);
+      --hw-border: rgba(255, 255, 255, 0.18);
+      --text: #f4f3ee;
+      --sub: #a1a1aa;
+      --dim: #71717a;
+      --blue: #ffd600;
+      --blue-soft: rgba(255, 214, 0, 0.16);
+      --blue-disabled: #3f3f46;
+      --accent: #ffd600;
+      --accent-ink: #111111;
+      --signal: #ff3b1d;
+      --ok: #4ade80;
+      --ok-soft: rgba(74, 222, 128, 0.14);
+      --danger: #ff3b1d;
+      --tab-bg: rgba(20, 21, 24, 0.88);
+      --shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
     }
 
     * {
@@ -33,9 +62,11 @@
 
     html, body {
       height: 100%;
-      background: var(--bg);
+      background-color: var(--bg);
+      background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px);
+      background-size: 20px 20px;
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Roboto, sans-serif;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Roboto, sans-serif;
     }
 
     body {
@@ -71,9 +102,9 @@
       padding: 4px 2px 2px;
     }
     .page-title {
-      font-size: 24px;
-      font-weight: 800;
-      letter-spacing: -0.02em;
+      font-size: 26px;
+      font-weight: 900;
+      letter-spacing: -0.04em;
       color: var(--text);
     }
     .pill-btn {
@@ -83,34 +114,37 @@
       height: 36px;
       padding: 0 14px;
       border-radius: 999px;
-      border: none;
-      background: #e9eef5;
-      color: #1f2937;
-      font-size: 13px;
-      font-weight: 600;
+      border: 1.4px solid var(--hw-border);
+      background: #141414;
+      color: var(--accent);
+      font-size: 12.5px;
+      font-weight: 800;
     }
-    .pill-btn:active { background: #dde5f0; }
+    html[data-theme="dark"] .pill-btn { background: var(--accent); color: #111111; border-color: var(--accent); }
+    .pill-btn:active { opacity: 0.88; }
 
-    /* Section Header (UU style) */
+    /* Section Header */
     .group-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
       padding: 2px 4px;
       color: var(--sub);
-      font-size: 13px;
-      font-weight: 600;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 700;
     }
     .refresh-link {
       border: none;
       background: transparent;
-      color: var(--blue);
-      font-size: 12.5px;
-      font-weight: 600;
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 700;
       padding: 4px 2px;
     }
 
-    /* UU-style Device Cards */
+    /* Slava Kornilov Industrial Hardware Device Cards */
     .dev-stack {
       display: flex;
       flex-direction: column;
@@ -118,36 +152,46 @@
     }
     .dev-card {
       background: var(--card);
+      backdrop-filter: blur(18px) saturate(150%);
+      -webkit-backdrop-filter: blur(18px) saturate(150%);
+      border: 1.4px solid var(--hw-border);
       border-radius: var(--radius);
       box-shadow: var(--shadow);
       overflow: hidden;
       display: flex;
       align-items: stretch;
-      min-height: 92px;
+      min-height: 94px;
       transition: transform 0.12s ease;
     }
     .dev-card:active { transform: scale(0.988); }
 
     .dev-cover {
-      width: 122px;
+      width: 112px;
       flex-shrink: 0;
       position: relative;
       display: flex;
       align-items: center;
       justify-content: center;
       overflow: hidden;
+      border-right: 1.4px solid var(--hw-border);
     }
     .dev-cover.online {
-      background: linear-gradient(135deg, #0b5ed7 0%, #1677ff 52%, #38bdf8 100%);
+      background: var(--accent);
+      color: #111111;
+    }
+    html[data-theme="dark"] .dev-cover.online {
+      background: #23252c;
+      color: var(--accent);
     }
     .dev-cover.offline {
-      background: linear-gradient(135deg, #d7dde6 0%, #e5e9f0 100%);
+      background: var(--card-muted);
+      color: var(--dim);
     }
     .dev-cover-art {
-      opacity: 0.9;
+      opacity: 0.92;
     }
     .dev-cover.offline .dev-cover-art {
-      opacity: 0.55;
+      opacity: 0.45;
     }
     .badge-live {
       position: absolute;
@@ -158,16 +202,17 @@
       gap: 5px;
       padding: 3px 8px;
       border-radius: 999px;
-      background: rgba(15, 23, 42, 0.58);
+      background: #141414;
       color: #ffffff;
-      font-size: 10.5px;
-      font-weight: 600;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 10px;
+      font-weight: 800;
     }
     .badge-live .b-dot {
       width: 6px;
       height: 6px;
       border-radius: 50%;
-      background: #22c55e;
+      background: var(--signal);
     }
     .badge-off {
       position: absolute;
@@ -175,10 +220,11 @@
       left: 8px;
       padding: 3px 8px;
       border-radius: 999px;
-      background: rgba(100, 116, 139, 0.25);
-      color: #475569;
-      font-size: 10.5px;
-      font-weight: 600;
+      background: rgba(20, 20, 20, 0.12);
+      color: var(--sub);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 10px;
+      font-weight: 700;
     }
 
     .dev-body {
@@ -790,18 +836,38 @@
     .scan-btn-big {
       width: 100%;
       height: 48px;
-      border: 1.5px solid #cfe3ff;
+      border: 1.5px solid var(--hw-border);
       border-radius: 14px;
-      background: #f0f7ff;
-      color: var(--blue);
+      background: var(--accent);
+      color: #111111;
       font-size: 15px;
-      font-weight: 700;
+      font-weight: 800;
       display: flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
     }
-    .scan-btn-big:active { background: #e0efff; }
+    .scan-btn-big:active { opacity: 0.88; }
+    .tabbar {
+      background: var(--tab-bg) !important;
+      backdrop-filter: blur(20px) saturate(160%);
+      -webkit-backdrop-filter: blur(20px) saturate(160%);
+      border-top: 1.4px solid var(--hw-border) !important;
+    }
+    .connect-card, .guide-card, .info-card, .pair-card, .dd-hero, .empty-card {
+      backdrop-filter: blur(16px) saturate(150%);
+      -webkit-backdrop-filter: blur(16px) saturate(150%);
+      border: 1.2px solid var(--hw-border) !important;
+    }
+    .theme-switch-btn {
+      border: 1.2px solid var(--hw-border);
+      background: var(--card-muted);
+      color: var(--text);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
   </style>
 </head>
 <body>
@@ -916,7 +982,8 @@
       </section>
 
       <section class="info-card">
-        <div class="info-row"><span>应用版本</span><span>AR远控 v1.0.8</span></div>
+        <div class="info-row"><span>外观主题</span><button class="theme-switch-btn" id="btnAppTheme" type="button">纸白工业风 · 点击切换</button></div>
+        <div class="info-row"><span>应用版本</span><span>AR远控 v1.0.9</span></div>
         <div class="info-row"><span>作者维护</span><span>猫e/acc (CatEacc)</span></div>
         <div class="info-row"><span>开源地址</span><span>github.com/CatEacc/android-remote</span></div>
         <div class="info-row"><span>交流频道</span><span>t.me/CatCryptoMaster</span></div>
@@ -1113,7 +1180,23 @@
       list.unshift(item);
       saveDevices(list);
       onlineState[item.url] = true;
-      renderDevices();
+      // Industrial Dual-Theme Toggle (Paper Light / Matte Carbon Dark)
+    function applyAppTheme(t) {
+      const theme = t === "dark" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", theme);
+      try { localStorage.setItem("ar_app_theme", theme); } catch {}
+      const btn = $("btnAppTheme");
+      if (btn) btn.textContent = theme === "dark" ? "哑光碳黑 · 切换纸白" : "纸白工业 · 切换碳黑";
+    }
+    try { applyAppTheme(localStorage.getItem("ar_app_theme") || "light"); } catch { applyAppTheme("light"); }
+    if ($("btnAppTheme")) {
+      $("btnAppTheme").onclick = () => {
+        const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+        applyAppTheme(cur === "dark" ? "light" : "dark");
+      };
+    }
+
+    renderDevices();
       if (bridge) bridge.openRemote(item.url, item.token || "");
       else location.href = item.url;
     }
@@ -1206,7 +1289,23 @@
             const arr = loadDevices();
             arr.splice(Number(delIdx), 1);
             saveDevices(arr);
-            renderDevices();
+            // Industrial Dual-Theme Toggle (Paper Light / Matte Carbon Dark)
+    function applyAppTheme(t) {
+      const theme = t === "dark" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", theme);
+      try { localStorage.setItem("ar_app_theme", theme); } catch {}
+      const btn = $("btnAppTheme");
+      if (btn) btn.textContent = theme === "dark" ? "哑光碳黑 · 切换纸白" : "纸白工业 · 切换碳黑";
+    }
+    try { applyAppTheme(localStorage.getItem("ar_app_theme") || "light"); } catch { applyAppTheme("light"); }
+    if ($("btnAppTheme")) {
+      $("btnAppTheme").onclick = () => {
+        const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+        applyAppTheme(cur === "dark" ? "light" : "dark");
+      };
+    }
+
+    renderDevices();
             showToast("已删除设备");
             return;
           }
@@ -1242,7 +1341,23 @@
           }
         });
         if (changed) saveDevices(list);
-        renderDevices();
+        // Industrial Dual-Theme Toggle (Paper Light / Matte Carbon Dark)
+    function applyAppTheme(t) {
+      const theme = t === "dark" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", theme);
+      try { localStorage.setItem("ar_app_theme", theme); } catch {}
+      const btn = $("btnAppTheme");
+      if (btn) btn.textContent = theme === "dark" ? "哑光碳黑 · 切换纸白" : "纸白工业 · 切换碳黑";
+    }
+    try { applyAppTheme(localStorage.getItem("ar_app_theme") || "light"); } catch { applyAppTheme("light"); }
+    if ($("btnAppTheme")) {
+      $("btnAppTheme").onclick = () => {
+        const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+        applyAppTheme(cur === "dark" ? "light" : "dark");
+      };
+    }
+
+    renderDevices();
       }, 60);
     }
 
@@ -1301,7 +1416,23 @@
       $("fUrl").value = "";
       $("fToken").value = "";
       $("addModal").classList.remove("open");
-      renderDevices();
+      // Industrial Dual-Theme Toggle (Paper Light / Matte Carbon Dark)
+    function applyAppTheme(t) {
+      const theme = t === "dark" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", theme);
+      try { localStorage.setItem("ar_app_theme", theme); } catch {}
+      const btn = $("btnAppTheme");
+      if (btn) btn.textContent = theme === "dark" ? "哑光碳黑 · 切换纸白" : "纸白工业 · 切换碳黑";
+    }
+    try { applyAppTheme(localStorage.getItem("ar_app_theme") || "light"); } catch { applyAppTheme("light"); }
+    if ($("btnAppTheme")) {
+      $("btnAppTheme").onclick = () => {
+        const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+        applyAppTheme(cur === "dark" ? "light" : "dark");
+      };
+    }
+
+    renderDevices();
       probeAllDevices();
       showToast("已添加设备");
     };
@@ -1462,6 +1593,22 @@
       $("adbHintModal").classList.remove("open");
       if (bridge && typeof bridge.openDevSettings === "function") bridge.openDevSettings();
     };
+
+    // Industrial Dual-Theme Toggle (Paper Light / Matte Carbon Dark)
+    function applyAppTheme(t) {
+      const theme = t === "dark" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", theme);
+      try { localStorage.setItem("ar_app_theme", theme); } catch {}
+      const btn = $("btnAppTheme");
+      if (btn) btn.textContent = theme === "dark" ? "哑光碳黑 · 切换纸白" : "纸白工业 · 切换碳黑";
+    }
+    try { applyAppTheme(localStorage.getItem("ar_app_theme") || "light"); } catch { applyAppTheme("light"); }
+    if ($("btnAppTheme")) {
+      $("btnAppTheme").onclick = () => {
+        const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+        applyAppTheme(cur === "dark" ? "light" : "dark");
+      };
+    }
 
     renderDevices();
     probeAllDevices();
