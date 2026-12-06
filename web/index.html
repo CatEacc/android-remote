@@ -524,6 +524,11 @@
       <div class="stage-bar">
         <span class="stage-device-name" id="activeDeviceTitle">未选择设备</span>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <div class="zoom-group" title="切换视频码率档位">
+            <button class="zoom-btn" data-bitrate="2000000">流畅</button>
+            <button class="zoom-btn active" data-bitrate="4000000">高清</button>
+            <button class="zoom-btn" data-bitrate="8000000">原画</button>
+          </div>
           <div class="zoom-group" title="调整手机画面尺寸">
             <button class="zoom-btn" data-zoom="52vh">小</button>
             <button class="zoom-btn active" data-zoom="calc(100vh - 206px)">自适应</button>
@@ -677,6 +682,7 @@
       devices: [],
       apps: [],
       activeId: null,
+      bitrate: 4000000,
       displayMode: "main", // "main" | "virtual"
       virtualInfo: null,
       streaming: true,
@@ -993,7 +999,7 @@
       };
 
       try {
-        const res = await fetch(`/api/devices/${encodeURIComponent(dev.id)}/h264?mode=${state.displayMode}&w=${sw}&h=${sh}&bitrate=4000000`, {
+        const res = await fetch(`/api/devices/${encodeURIComponent(dev.id)}/h264?mode=${state.displayMode}&w=${sw}&h=${sh}&bitrate=${state.bitrate}`, {
           signal: abort.signal,
         });
         if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
@@ -1366,6 +1372,16 @@
     $("btnRefresh").onclick = refreshHealthAndDevices;
     $("btnLoadApps").onclick = () => loadApps(true);
     $("btnClearLog").onclick = () => ($("logBox").textContent = "");
+    document.querySelectorAll("[data-bitrate]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const br = Number(btn.getAttribute("data-bitrate")) || 4000000;
+        if (state.bitrate === br) return;
+        state.bitrate = br;
+        document.querySelectorAll("[data-bitrate]").forEach((b) => b.classList.toggle("active", b === btn));
+        log(`画质码率已切换为 ${Math.round(br / 1000000)} Mbps`);
+        startDeviceVideo();
+      });
+    });
     document.querySelectorAll("[data-zoom]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const h = btn.getAttribute("data-zoom");
