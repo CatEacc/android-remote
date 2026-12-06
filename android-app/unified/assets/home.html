@@ -3,91 +3,109 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Android Remote</title>
+  <title>AR远控</title>
   <style>
     :root {
-      --bg: #07080b;
-      --card: rgba(24, 26, 33, 0.86);
-      --card-hi: rgba(34, 38, 48, 0.92);
-      --border: rgba(255, 255, 255, 0.10);
-      --border-hi: rgba(255, 255, 255, 0.22);
-      --text: #f4f4f6;
-      --muted: #989ba6;
-      --dim: #656975;
-      --ok: #4ade80;
-      --warn: #fbbf24;
+      --bg: #06070b;
+      --glass: rgba(25, 29, 39, 0.72);
+      --glass-hi: rgba(36, 42, 56, 0.86);
+      --border: rgba(255, 255, 255, 0.09);
+      --border-hi: rgba(255, 255, 255, 0.20);
+      --text: #f5f7fb;
+      --muted: #98a0b3;
+      --dim: #636b7e;
+      --ok: #34d399;
+      --accent: #60a5fa;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
       background:
-        radial-gradient(500px 320px at 20% 0%, rgba(255,255,255,0.06), transparent 65%),
+        radial-gradient(460px 340px at 12% -4%, rgba(96, 165, 250, 0.14), transparent 65%),
+        radial-gradient(420px 340px at 92% 96%, rgba(52, 211, 153, 0.12), transparent 65%),
         var(--bg);
       color: var(--text);
       min-height: 100vh;
-      padding: 40px 18px 28px;
+      padding: 20px 18px 28px;
       display: flex;
       flex-direction: column;
       gap: 16px;
     }
+
+    /* Header */
     .topbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
+      padding: 4px 2px;
     }
     .brand {
       display: flex;
       align-items: center;
-      gap: 10px;
-      font-size: 20px;
-      font-weight: 800;
-      letter-spacing: -0.02em;
+      gap: 11px;
     }
-    .mark {
-      width: 30px;
-      height: 30px;
-      border-radius: 9px;
-      background: linear-gradient(145deg, #ffffff, #8f95a3);
-      color: #090a0f;
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+      background: linear-gradient(145deg, #273042, #10131c);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
       display: grid;
       place-items: center;
-      font-size: 13px;
-      font-weight: 800;
     }
-    .pill-btn {
-      border: 1px solid var(--border);
-      background: rgba(255,255,255,0.05);
-      color: var(--muted);
-      padding: 6px 11px;
+    .brand-text h1 { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+    .brand-text span { font-size: 11px; color: var(--muted); letter-spacing: 0.02em; }
+
+    .icon-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--border-hi);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      padding: 7px 12px;
       border-radius: 999px;
       font-size: 12px;
       font-weight: 600;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
     }
+    .icon-pill:active { transform: scale(0.97); background: rgba(255, 255, 255, 0.12); }
 
-    /* Hero Status Card (Titanium Glass) */
+    /* Liquid Glass Hero Status Card */
     .hero {
-      background: linear-gradient(160deg, rgba(36, 40, 50, 0.88), rgba(18, 20, 27, 0.94));
-      border: 1px solid var(--border-hi);
-      border-radius: 22px;
-      padding: 18px;
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(160deg, rgba(35, 42, 58, 0.82), rgba(16, 19, 28, 0.90));
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 24px;
+      padding: 20px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
-      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+      gap: 15px;
+      box-shadow: 0 22px 48px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    }
+    .hero::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(280px 160px at 85% 10%, rgba(52, 211, 153, 0.12), transparent 70%);
+      pointer-events: none;
     }
     .hero-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      position: relative;
+      z-index: 1;
     }
     .status-chip {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
-      padding: 5px 11px;
+      gap: 8px;
+      padding: 6px 12px;
       border-radius: 999px;
-      background: rgba(255,255,255,0.06);
+      background: rgba(255, 255, 255, 0.06);
       border: 1px solid var(--border);
       font-size: 12px;
       font-weight: 600;
@@ -95,51 +113,70 @@
     }
     .status-chip.live {
       color: var(--ok);
-      border-color: rgba(74, 222, 128, 0.32);
-      background: rgba(74, 222, 128, 0.08);
+      border-color: rgba(52, 211, 153, 0.36);
+      background: rgba(52, 211, 153, 0.10);
     }
     .dot {
-      width: 7px;
-      height: 7px;
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
       background: var(--dim);
     }
-    .status-chip.live .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+    .status-chip.live .dot {
+      background: var(--ok);
+      box-shadow: 0 0 10px var(--ok);
+    }
 
-    /* Toggle Switch */
+    /* Refined iOS-style Switch */
     .switch {
-      width: 50px;
-      height: 28px;
+      width: 54px;
+      height: 30px;
       border-radius: 999px;
-      background: rgba(255,255,255,0.12);
-      border: 1px solid var(--border-hi);
+      background: rgba(255, 255, 255, 0.13);
+      border: 1px solid rgba(255, 255, 255, 0.20);
       position: relative;
-      transition: background 0.2s ease;
+      transition: background 0.22s ease, border-color 0.22s ease;
     }
     .switch::after {
       content: "";
       position: absolute;
       top: 3px;
       left: 3px;
-      width: 20px;
-      height: 20px;
+      width: 22px;
+      height: 22px;
       border-radius: 50%;
-      background: #ffffff;
-      transition: transform 0.2s ease;
+      background: linear-gradient(180deg, #ffffff, #dce3ef);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .switch.on { background: #4ade80; border-color: #4ade80; }
-    .switch.on::after { transform: translateX(22px); background: #07080b; }
+    .switch.on {
+      background: linear-gradient(135deg, #34d399, #10b981);
+      border-color: rgba(52, 211, 153, 0.8);
+    }
+    .switch.on::after { transform: translateX(24px); }
 
-    .hero-title { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
-    .hero-sub { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+    .hero-main { position: relative; z-index: 1; }
+    .hero-title { font-size: 19px; font-weight: 800; letter-spacing: -0.02em; }
+    .hero-sub { font-size: 12.5px; color: var(--muted); margin-top: 5px; line-height: 1.5; }
     .hero-foot {
+      position: relative;
+      z-index: 1;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding-top: 10px;
-      border-top: 1px solid var(--border);
+      padding-top: 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
       font-size: 12px;
       color: var(--muted);
+    }
+    .uptime-pill {
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 12px;
+      color: var(--text);
+      background: rgba(0, 0, 0, 0.32);
+      padding: 3px 9px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
     }
 
     /* Quick Action Pair */
@@ -149,62 +186,138 @@
       gap: 12px;
     }
     .action-card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 15px 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      text-align: left;
-      color: var(--text);
-    }
-    .action-card:active { background: var(--card-hi); }
-    .action-title { font-size: 14.5px; font-weight: 700; }
-    .action-sub { font-size: 11.5px; color: var(--muted); }
-
-    /* Saved Devices Section */
-    .sec-label {
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--muted);
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-      margin-top: 2px;
-    }
-    .dev-list {
-      background: var(--card);
+      background: var(--glass);
       border: 1px solid var(--border);
       border-radius: 20px;
+      padding: 15px 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-align: left;
+      color: var(--text);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+    .action-card:active { transform: scale(0.98); background: var(--glass-hi); }
+    .act-ico {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .act-ico.accent { background: rgba(96, 165, 250, 0.14); border-color: rgba(96, 165, 250, 0.30); color: #93c5fd; }
+    .act-ico.emerald { background: rgba(52, 211, 153, 0.12); border-color: rgba(52, 211, 153, 0.28); color: #6ee7b7; }
+    .action-title { font-size: 14px; font-weight: 700; display: block; }
+    .action-sub { font-size: 11px; color: var(--muted); display: block; margin-top: 2px; }
+
+    /* Saved Devices */
+    .sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 4px 0;
+    }
+    .sec-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+    }
+    .dev-list {
+      background: var(--glass);
+      border: 1px solid var(--border);
+      border-radius: 22px;
       overflow: hidden;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
     }
     .dev-row {
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      gap: 12px;
       padding: 15px 16px;
       border-bottom: 1px solid var(--border);
-      gap: 10px;
     }
     .dev-row:last-child { border-bottom: none; }
-    .dev-row:active { background: var(--card-hi); }
-    .dev-name { font-size: 15px; font-weight: 600; }
-    .dev-meta { font-size: 12px; color: var(--muted); margin-top: 3px; font-family: ui-monospace, monospace; }
+    .dev-row:active { background: var(--glass-hi); }
+    .dev-avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 13px;
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.03));
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      display: grid;
+      place-items: center;
+      color: #e2e8f0;
+      flex-shrink: 0;
+    }
+    .dev-info { min-width: 0; flex: 1; }
+    .dev-name { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
+    .tag-mini {
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(52, 211, 153, 0.12);
+      color: #6ee7b7;
+      border: 1px solid rgba(52, 211, 153, 0.25);
+      font-weight: 600;
+    }
+    .dev-meta { font-size: 11.5px; color: var(--muted); margin-top: 3px; font-family: ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .dev-del {
       border: 1px solid var(--border);
-      background: rgba(255,255,255,0.04);
+      background: rgba(255, 255, 255, 0.04);
       color: var(--muted);
-      padding: 4px 9px;
-      border-radius: 8px;
+      padding: 5px 10px;
+      border-radius: 9px;
       font-size: 11.5px;
     }
 
-    /* Sheet Modal */
+    /* Empty State with Quick Presets */
+    .empty-box {
+      padding: 22px 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 10px;
+    }
+    .empty-title { font-size: 14px; font-weight: 600; color: #d4d8e4; }
+    .empty-sub { font-size: 12px; color: var(--dim); line-height: 1.5; max-width: 280px; }
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .preset-chip {
+      border: 1px solid var(--border-hi);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+
+    .footer-note {
+      margin-top: auto;
+      padding-top: 10px;
+      text-align: center;
+      font-size: 11px;
+      color: var(--dim);
+      letter-spacing: 0.03em;
+    }
+
+    /* Bottom Sheet Modal */
     .sheet-bg {
       position: fixed;
       inset: 0;
-      background: rgba(0,0,0,0.68);
-      backdrop-filter: blur(8px);
+      background: rgba(0, 0, 0, 0.70);
+      backdrop-filter: blur(10px);
       display: none;
       align-items: flex-end;
       justify-content: center;
@@ -215,95 +328,129 @@
     .sheet {
       width: 100%;
       max-width: 460px;
-      background: #14161e;
+      background: #131620;
       border: 1px solid var(--border-hi);
-      border-radius: 22px;
+      border-radius: 24px;
       padding: 20px;
       display: flex;
       flex-direction: column;
       gap: 12px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
     }
     .sheet h3 { font-size: 16px; font-weight: 700; }
     .field { display: flex; flex-direction: column; gap: 5px; }
     .field label { font-size: 12px; color: var(--muted); }
     input, select {
-      background: rgba(0,0,0,0.45);
+      background: rgba(0, 0, 0, 0.45);
       border: 1px solid var(--border);
       color: var(--text);
-      padding: 10px 12px;
+      padding: 11px 12px;
       border-radius: 12px;
       font-size: 14px;
       outline: none;
       width: 100%;
     }
+    input:focus { border-color: var(--border-hi); }
     .btn-row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
     button.btn {
       border: 1px solid var(--border);
-      background: rgba(255,255,255,0.06);
+      background: rgba(255, 255, 255, 0.06);
       color: var(--text);
-      padding: 9px 14px;
-      border-radius: 11px;
+      padding: 10px 15px;
+      border-radius: 12px;
       font-size: 13.5px;
       font-weight: 600;
     }
-    button.btn.primary { background: #f4f4f6; color: #090a0f; border-color: #f4f4f6; }
+    button.btn.primary { background: #f5f7fb; color: #090a0f; border-color: #f5f7fb; }
     .log-pre {
-      background: rgba(0,0,0,0.45);
+      background: rgba(0, 0, 0, 0.48);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 10px;
+      padding: 11px;
       font-family: ui-monospace, monospace;
       font-size: 11.5px;
       color: #a1a1aa;
       max-height: 240px;
       overflow: auto;
       white-space: pre-wrap;
+      line-height: 1.55;
     }
   </style>
 </head>
 <body>
   <div class="topbar">
-    <div class="brand"><div class="mark">AR</div><span>Android Remote</span></div>
-    <button class="pill-btn" id="btnRelayCfg">被控设置</button>
+    <div class="brand">
+      <div class="brand-icon">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f5f7fb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="6" y="2" width="12" height="20" rx="3"/>
+          <polygon points="10.5,9.5 10.5,14.5 14.8,12" fill="#34d399" stroke="none"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>AR远控</h1>
+        <span>主控 · 被控二合一</span>
+      </div>
+    </div>
+    <button class="icon-pill" id="btnRelayCfg">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+      </svg>
+      <span>被控设置</span>
+    </button>
   </div>
 
-  <!-- Hero Host Status Card -->
+  <!-- Liquid Glass Hero Host Status Card -->
   <section class="hero">
     <div class="hero-top">
       <div class="status-chip" id="hostChip"><span class="dot"></span><span id="hostStateText">被控待机中</span></div>
       <div class="switch" id="hostSwitch" role="switch" aria-label="开启或关闭被控模式"></div>
     </div>
-    <div>
+    <div class="hero-main">
       <div class="hero-title" id="heroTitle">本机被控通道未开启</div>
-      <div class="hero-sub" id="heroSub">开启右上角开关可将本机接入 VPS 中继，外出无需开电脑即可远程操控。</div>
+      <div class="hero-sub" id="heroSub">开启开关即可将本机接入加密中继，外出用另一部手机或浏览器直接 60 FPS 操控。</div>
     </div>
     <div class="hero-foot">
-      <span id="heroEndpoint">未配置中继地址</span>
-      <span id="heroUptime" style="font-family:monospace;">00:00:00</span>
+      <span id="heroEndpoint" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:65%;">未配置中继地址</span>
+      <span class="uptime-pill" id="heroUptime">00:00:00</span>
     </div>
   </section>
 
   <!-- Quick Action Pair -->
   <section class="action-pair">
     <button class="action-card" id="btnAddDevice">
-      <span class="action-title">+ 添加主控设备</span>
-      <span class="action-sub">局域网 / Tailscale / VPS</span>
+      <div class="act-ico accent">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </div>
+      <div>
+        <span class="action-title">添加设备</span>
+        <span class="action-sub">Tailscale / VPS</span>
+      </div>
     </button>
     <button class="action-card" id="btnShowLogs">
-      <span class="action-title">运行日志</span>
-      <span class="action-sub" id="logSummary">查看被控隧道状态</span>
+      <div class="act-ico emerald">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+      </div>
+      <div>
+        <span class="action-title">运行日志</span>
+        <span class="action-sub">查看中继连接</span>
+      </div>
     </button>
   </section>
 
-  <!-- Saved Controlled Devices (Master / Controller Mode) -->
-  <div class="sec-label">设备（点击进入全屏 60 FPS 操控）</div>
+  <!-- Saved Devices List -->
+  <div class="sec-head">
+    <span class="sec-label">远程设备</span>
+    <span style="font-size:11px; color:var(--dim);">点击直接进入全屏操控</span>
+  </div>
   <section class="dev-list" id="devList"></section>
+
+  <div class="footer-note">android-remote v1.0.0 · 零第三方依赖 · 端到端加密</div>
 
   <!-- Add Remote Device Modal -->
   <div class="sheet-bg" id="addModal">
     <div class="sheet">
-      <h3>添加要操控的远程设备</h3>
-      <div class="field"><label>设备备注</label><input id="fName" placeholder="例如 家里电脑 / 备用机" /></div>
+      <h3>添加远程设备</h3>
+      <div class="field"><label>设备备注</label><input id="fName" placeholder="例如 家里电脑 / 备用手机" /></div>
       <div class="field"><label>连接方式</label>
         <select id="fTag">
           <option value="Tailscale P2P">Tailscale P2P</option>
@@ -312,10 +459,10 @@
         </select>
       </div>
       <div class="field"><label>访问地址</label><input id="fUrl" placeholder="例如 http://100.88.x.x:8787 或 https://remote.example.com" /></div>
-      <div class="field"><label>访问密钥 Token（无密码可留空）</label><input id="fToken" type="password" placeholder="RELAY_TOKEN" /></div>
+      <div class="field"><label>访问密钥 Token（未设密码可留空）</label><input id="fToken" type="password" placeholder="RELAY_TOKEN" /></div>
       <div class="btn-row">
         <button class="btn" id="btnCancelAdd">取消</button>
-        <button class="btn primary" id="btnSaveAdd">保存并添加</button>
+        <button class="btn primary" id="btnSaveAdd">保存</button>
       </div>
     </div>
   </div>
@@ -323,12 +470,12 @@
   <!-- Host Relay Config Modal -->
   <div class="sheet-bg" id="hostModal">
     <div class="sheet">
-      <h3>被控模式 · VPS 中继配置</h3>
+      <h3>被控模式 · VPS 中继设置</h3>
       <div class="field"><label>VPS 隧道地址 (wss://your-domain/_tunnel)</label><input id="hUrl" placeholder="wss://remote.example.com/_tunnel" /></div>
       <div class="field"><label>RELAY_TOKEN 密钥</label><input id="hToken" type="password" placeholder="输入 VPS 上的 RELAY_TOKEN" /></div>
       <div class="btn-row">
         <button class="btn" id="btnCancelHost">取消</button>
-        <button class="btn primary" id="btnSaveHost">保存并开启被控</button>
+        <button class="btn primary" id="btnSaveHost">保存并开启</button>
       </div>
     </div>
   </div>
@@ -336,7 +483,7 @@
   <!-- Logs Modal -->
   <div class="sheet-bg" id="logModal">
     <div class="sheet">
-      <h3>被控服务运行日志</h3>
+      <h3>被控隧道运行日志</h3>
       <div class="log-pre" id="logPre">暂无日志</div>
       <div class="btn-row"><button class="btn primary" id="btnCloseLog">关闭</button></div>
     </div>
@@ -358,11 +505,32 @@
       else localStorage.setItem("ar_devices", s);
     }
 
+    function openAddWithPreset(tag, placeholderUrl) {
+      $("fTag").value = tag;
+      $("fUrl").placeholder = placeholderUrl;
+      $("addModal").classList.add("open");
+    }
+
     function renderDevices() {
       const list = loadDevices();
       const box = $("devList");
       if (!list.length) {
-        box.innerHTML = `<div class="dev-row"><div style="color:var(--dim);font-size:13px;">还没有保存设备，点上方「+ 添加主控设备」填入局域网 / Tailscale / VPS 地址即可全屏操控。</div></div>`;
+        box.innerHTML = `
+          <div class="empty-box">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#636b7e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>
+            </svg>
+            <div class="empty-title">还没有添加远程设备</div>
+            <div class="empty-sub">支持免 VPS 的 Tailscale P2P 直连、局域网直连，或你自建的 VPS 加密中继。</div>
+            <div class="preset-row">
+              <button class="preset-chip" id="preTs">+ Tailscale P2P</button>
+              <button class="preset-chip" id="preVps">+ VPS 加密中继</button>
+              <button class="preset-chip" id="preLan">+ 局域网直连</button>
+            </div>
+          </div>`;
+        $("preTs").onclick = () => openAddWithPreset("Tailscale P2P", "例如 http://100.88.x.x:8787");
+        $("preVps").onclick = () => openAddWithPreset("VPS 加密中继", "例如 https://remote.example.com");
+        $("preLan").onclick = () => openAddWithPreset("局域网直连", "例如 http://192.168.1.25:8787");
         return;
       }
       box.innerHTML = "";
@@ -370,9 +538,14 @@
         const row = document.createElement("div");
         row.className = "dev-row";
         row.innerHTML = `
-          <div style="min-width:0;flex:1;">
-            <div class="dev-name">${d.name}</div>
-            <div class="dev-meta">${d.tag} · ${d.url}</div>
+          <div class="dev-avatar">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="6" y="2" width="12" height="20" rx="2.5"/><line x1="10" y1="18" x2="14" y2="18"/>
+            </svg>
+          </div>
+          <div class="dev-info">
+            <div class="dev-name"><span>${d.name}</span><span class="tag-mini">${d.tag}</span></div>
+            <div class="dev-meta">${d.url}</div>
           </div>
           <button class="dev-del" data-del="${idx}">删除</button>
         `;
@@ -401,14 +574,14 @@
           sw.classList.add("on");
           chip.classList.toggle("live", Boolean(st.connected));
           $("hostStateText").textContent = st.connected ? "远程运行中" : "正在连接中继";
-          $("heroTitle").textContent = st.connected ? "本机已上线 · 等待远程操控" : "正在建立加密中继隧道...";
+          $("heroTitle").textContent = st.connected ? "本机已上线 · 等待操控" : "正在建立加密隧道...";
           $("heroSub").textContent = st.statusText || "";
         } else {
           sw.classList.remove("on");
           chip.classList.remove("live");
           $("hostStateText").textContent = "被控待机中";
           $("heroTitle").textContent = "本机被控通道未开启";
-          $("heroSub").textContent = "开启右上角开关可将本机接入 VPS 中继，外出无需开电脑即可远程操控。";
+          $("heroSub").textContent = "开启开关即可将本机接入加密中继，外出用另一部手机或浏览器直接 60 FPS 操控。";
         }
         $("heroEndpoint").textContent = st.relayUrl || "未配置中继地址";
         $("heroUptime").textContent = st.uptime || "00:00:00";
@@ -469,7 +642,7 @@
     };
 
     $("btnShowLogs").onclick = () => {
-      $("logPre").textContent = bridge ? bridge.getHostLogs() : "浏览器预览模式无本地日志";
+      $("logPre").textContent = bridge ? bridge.getHostLogs() : "暂无日志";
       $("logModal").classList.add("open");
     };
     $("btnCloseLog").onclick = () => $("logModal").classList.remove("open");
