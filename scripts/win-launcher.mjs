@@ -102,15 +102,20 @@ function hasFirewallRuleForNode(nodeExe) {
 function ensureWindowsFirewall() {
   if (process.platform !== "win32") return;
   const nodeExe = path.resolve(process.execPath);
+  const adbExe = path.join(path.dirname(nodeExe), "adb.exe");
   if (hasFirewallRuleForNode(nodeExe)) return;
 
   console.log(`  ${YELLOW}[防火墙]${R} 检测到防火墙拦截规则，正在清理并放行局域网端口（请在系统弹窗点击 ${GREEN}「是」${R}，仅需一次）...`);
-  const escaped = nodeExe.replace(/'/g, "''");
+  const escNode = nodeExe.replace(/'/g, "''");
+  const escAdb = adbExe.replace(/'/g, "''");
   const inner = [
-    `netsh advfirewall firewall delete rule name=all program='${escaped}' | Out-Null`,
-    `netsh advfirewall firewall delete rule name="AR-Remote-Node" | Out-Null`,
-    `netsh advfirewall firewall add rule name="AR-Remote-Node" dir=in action=allow program='${escaped}' profile=any enable=yes | Out-Null`,
-  ].join("; ");
+    `$n = '${escNode}'; $a = '${escAdb}';`,
+    `Get-NetFirewallApplicationFilter | Where-Object { $_.Program -ieq $n -or $_.Program -ieq $a } | Get-NetFirewallRule -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue;`,
+    `Remove-NetFirewallRule -DisplayName 'AR-Remote-Node' -ErrorAction SilentlyContinue;`,
+    `Remove-NetFirewallRule -DisplayName 'AR-Remote-ADB' -ErrorAction SilentlyContinue;`,
+    `New-NetFirewallRule -DisplayName 'AR-Remote-Node' -Direction Inbound -Program $n -Action Allow -Profile Any -Enabled True | Out-Null;`,
+    `if (Test-Path $a) { New-NetFirewallRule -DisplayName 'AR-Remote-ADB' -Direction Inbound -Program $a -Action Allow -Profile Any -Enabled True | Out-Null }`,
+  ].join(" ");
   const encoded = Buffer.from(inner, "utf16le").toString("base64");
   const psCmd = `Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile','-EncodedCommand','${encoded}'`;
 
@@ -120,7 +125,7 @@ function ensureWindowsFirewall() {
   });
 
   if (res.status === 0 && hasFirewallRuleForNode(nodeExe)) {
-    console.log(`  ${GREEN}[成功]${R} 已放行 Windows 防火墙，手机同一 Wi-Fi 扫码即可直连。`);
+    console.log(`  ${GREEN}[成功]${R} 已清理旧拦截并放行 Windows 防火墙，手机同一 Wi-Fi 扫码即可直连。`);
   } else {
     console.log(`  ${DIM}[提示] 未放行防火墙，局域网手机可能无法连入，本机仍可正常使用。${R}`);
   }
