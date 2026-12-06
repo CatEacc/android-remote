@@ -381,16 +381,26 @@ public final class RemoteDisplay {
             } catch (Throwable ignored) {}
         }
 
-        // Path C: Android 14/15+ DisplayControl in /system/framework/services.jar
+        // Path C: Android 14/15/16 DisplayControl in /system/framework/services.jar + android_servers JNI
         if (token == null) {
             try {
-                PathClassLoader loader = new PathClassLoader("/system/framework/services.jar", ClassLoader.getSystemClassLoader());
-                Class<?> dcCls = loader.loadClass("com.android.server.display.DisplayControl");
+                Class<?> clf = Class.forName("com.android.internal.os.ClassLoaderFactory");
+                Method createCl = clf.getDeclaredMethod(
+                        "createClassLoader",
+                        String.class, String.class, String.class, ClassLoader.class, int.class, boolean.class, String.class);
+                ClassLoader cl = (ClassLoader) createCl.invoke(
+                        null, "/system/framework/services.jar", null, null, ClassLoader.getSystemClassLoader(), 0, true, null);
+                Class<?> dcCls = cl.loadClass("com.android.server.display.DisplayControl");
+                Method loadLib = Runtime.class.getDeclaredMethod("loadLibrary0", Class.class, String.class);
+                loadLib.setAccessible(true);
+                loadLib.invoke(Runtime.getRuntime(), dcCls, "android_servers");
                 long[] ids = (long[]) dcCls.getMethod("getPhysicalDisplayIds").invoke(null);
                 if (ids != null && ids.length > 0) {
                     token = (IBinder) dcCls.getMethod("getPhysicalDisplayToken", long.class).invoke(null, ids[0]);
                 }
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {
+                System.err.println("DC_ERR=" + t.getClass().getName() + ":" + t.getMessage());
+            }
         }
 
         if (token == null) {
