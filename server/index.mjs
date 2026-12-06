@@ -181,7 +181,7 @@ async function startPublicTunnel() {
       : "正在连接 Cloudflare 边缘节点（纯出站免防火墙）...";
 
     const args = isPermanent
-      ? ["tunnel", "run", "--no-autoupdate", "--protocol", "http2", "--metrics", "127.0.0.1:0"]
+      ? ["tunnel", "--no-autoupdate", "--protocol", "http2", "--metrics", "127.0.0.1:0", "run", "--url", `http://127.0.0.1:${PORT}`]
       : ["tunnel", "--url", `http://127.0.0.1:${PORT}`, "--no-autoupdate", "--protocol", "http2", "--metrics", "127.0.0.1:0"];
     const childEnv = isPermanent ? { ...process.env, TUNNEL_TOKEN: permToken } : process.env;
     const child = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true, env: childEnv });
