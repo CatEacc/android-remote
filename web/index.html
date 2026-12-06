@@ -948,10 +948,10 @@
       <div class="stage-bar">
         <span class="stage-device-name" id="activeDeviceTitle">未选择设备</span>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <div class="zoom-group" title="切换视频码率档位">
+          <div class="zoom-group" title="切换视频画质与分辨率">
             <button class="zoom-btn" data-bitrate="2000000">流畅</button>
             <button class="zoom-btn active" data-bitrate="4000000">高清</button>
-            <button class="zoom-btn" data-bitrate="8000000">原画</button>
+            <button class="zoom-btn" data-bitrate="12000000">原画</button>
           </div>
           <div class="zoom-group" title="调整手机画面尺寸">
             <button class="zoom-btn" data-zoom="52vh">小</button>
@@ -1438,8 +1438,9 @@
       const canvas = $("screenCanvas");
       const img = $("screenImg");
       const isVirtual = state.displayMode === "virtual";
-      const sw = Math.max(240, Math.floor(dev.width / 2 / 16) * 16);
-      const sh = Math.max(400, Math.floor(dev.height / 2 / 16) * 16);
+      const resScale = state.bitrate >= 10000000 ? 1.0 : state.bitrate >= 4000000 ? 0.75 : 0.5;
+      const sw = Math.min(1080, Math.max(240, Math.floor((dev.width * resScale) / 16) * 16));
+      const sh = Math.min(2400, Math.max(400, Math.floor((dev.height * resScale) / 16) * 16));
       canvas.width = sw;
       canvas.height = sh;
       img.style.display = "none";
@@ -1758,8 +1759,11 @@
       const w = state.displayMode === "virtual" && state.virtualInfo ? state.virtualInfo.width : dev.width;
       const h = state.displayMode === "virtual" && state.virtualInfo ? state.virtualInfo.height : dev.height;
       const rect = el.getBoundingClientRect();
-      const rx = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
-      const ry = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
+      const vx = Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
+      const vy = Math.max(0, Math.min(1, (ev.clientY - rect.top) / Math.max(1, rect.height)));
+      const isRot90 = $("phoneFrame") && $("phoneFrame").classList.contains("rot90");
+      const rx = isRot90 ? (1 - vy) : vx;
+      const ry = isRot90 ? vx : vy;
       return { x: Math.round(rx * w), y: Math.round(ry * h) };
     }
 
@@ -2637,12 +2641,27 @@
         pFrame.classList.toggle("rot90");
         applyCinemaScale(1);
       };
+      function recomputeCinemaFit() {
+        if (!pFrame.classList.contains("cinema")) return;
+        if (pFrame.classList.contains("crop-wide")) {
+          applyCinemaScale(computeAutoFillScale());
+        } else if (pFrame.classList.contains("rot90")) {
+          const el = $("screenCanvas").style.display !== "none" ? $("screenCanvas") : $("screenImg");
+          const ch = el.clientHeight || window.innerHeight;
+          const cw = el.clientWidth || (ch * 9 / 20);
+          applyCinemaScale(Math.min(window.innerWidth / ch, window.innerHeight / cw));
+        }
+      }
+      document.addEventListener("fullscreenchange", () => setTimeout(recomputeCinemaFit, 80));
+      window.addEventListener("resize", () => setTimeout(recomputeCinemaFit, 60));
+
       $("btnStageCinema").onclick = () => {
         pFrame.classList.add("cinema");
         if (!pFrame.classList.contains("rot90")) {
           pFrame.classList.add("crop-wide");
-          setTimeout(() => applyCinemaScale(computeAutoFillScale()), 60);
         }
+        setTimeout(recomputeCinemaFit, 80);
+        setTimeout(recomputeCinemaFit, 260);
         if (document.documentElement.requestFullscreen) {
           document.documentElement.requestFullscreen().catch(() => {});
         }
