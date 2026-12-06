@@ -841,6 +841,11 @@ const server = http.createServer(async (req, res) => {
       await winDesktop.desktopClick(x, y, { right: Boolean(right), dbl: Boolean(dbl) });
       return sendJson(res, 200, { ok: true });
     }
+    if (req.method === "POST" && pathname === "/api/desktop/move") {
+      const { x, y } = await readJsonBody(req);
+      await winDesktop.desktopMove(x, y);
+      return sendJson(res, 200, { ok: true });
+    }
     if (req.method === "POST" && pathname === "/api/desktop/drag") {
       const { x1, y1, x2, y2 } = await readJsonBody(req);
       await winDesktop.desktopDrag(x1, y1, x2, y2);
@@ -856,10 +861,95 @@ const server = http.createServer(async (req, res) => {
       await winDesktop.desktopKey(key);
       return sendJson(res, 200, { ok: true });
     }
+    if (req.method === "POST" && pathname === "/api/desktop/combo") {
+      const { keys } = await readJsonBody(req);
+      await winDesktop.desktopCombo(Array.isArray(keys) ? keys : []);
+      return sendJson(res, 200, { ok: true });
+    }
+    if (req.method === "POST" && pathname === "/api/desktop/mute") {
+      const { mute } = await readJsonBody(req);
+      await winDesktop.desktopSetMute(Boolean(mute));
+      return sendJson(res, 200, { ok: true, mute: Boolean(mute) });
+    }
+    if (req.method === "POST" && pathname === "/api/desktop/power") {
+      const { action } = await readJsonBody(req);
+      await winDesktop.desktopPower(action);
+      return sendJson(res, 200, { ok: true });
+    }
     if (req.method === "POST" && pathname === "/api/desktop/text") {
       const { text } = await readJsonBody(req);
       await winDesktop.desktopTypeText(text);
       return sendJson(res, 200, { ok: true });
+    }
+
+    // 4c. Bidirectional PC <-> Phone File Transfer API
+    if (req.method === "GET" && pathname === "/api/files/list") {
+      const home = os.homedir();
+      const shortcuts = [
+        { name: "桌面", path: path.join(home, "Desktop") },
+        { name: "下载", path: path.join(home, "Downloads") },
+        { name: "文档", path: path.join(home, "Documents") },
+      ].filter((s) => fs.existsSync(s.path));
+      if (process.platform === "win32") {
+        for (const drv of ["C:\\", "D:\\", "E:\\"]) {
+          if (fs.existsSync(drv)) shortcuts.push({ name: drv.slice(0, 2) + " 盘", path: drv });
+        }
+      }
+      const reqDir = url.searchParams.get("dir") || (shortcuts[0] ? shortcuts[0].path : home);
+      const targetDir = path.resolve(reqDir);
+      const entries = [];
+      for (const d of fs.readdirSync(targetDir, { withFileTypes: true })) {
+        const full = path.join(targetDir, d.name);
+        let size = 0;
+        let mtime = 0;
+        try {
+          const st = fs.statSync(full);
+          size = st.size;
+          mtime = st.mtimeMs;
+        } catch { continue; }
+        entries.push({ name: d.name, path: full, isDir: d.isDirectory(), size, mtime });
+      }
+      entries.sort((a, b) => (a.isDir !== b.isDir ? (a.isDir ? -1 : 1) : b.mtime - a.mtime));
+      const parentDir = path.dirname(targetDir);
+      return sendJson(res, 200, {
+        ok: true,
+        dir: targetDir,
+        parent: parentDir !== targetDir ? parentDir : "",
+        shortcuts,
+        entries: entries.slice(0, 200),
+      });
+    }
+    if (req.method === "GET" && pathname === "/api/files/download") {
+      const filePath = path.resolve(url.searchParams.get("path") || "");
+      if (!filePath || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+        return sendJson(res, 404, { ok: false, error: "文件不存在" });
+      }
+      const st = fs.statSync(filePath);
+      const fname = path.basename(filePath);
+      res.writeHead(200, {
+        "Content-Type": "application/octet-stream",
+        "Content-Length": String(st.size),
+        "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(fname)}`,
+        "Cache-Control": "no-store",
+      });
+      fs.createReadStream(filePath).pipe(res);
+      return;
+    }
+    if (req.method === "POST" && pathname === "/api/files/upload") {
+      const dir = path.resolve(url.searchParams.get("dir") || path.join(os.homedir(), "Desktop"));
+      const rawName = path.basename(url.searchParams.get("name") || `upload_${Date.now()}`);
+      const safeName = rawName.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_") || `upload_${Date.now()}`;
+      fs.mkdirSync(dir, { recursive: true });
+      const dest = path.join(dir, safeName);
+      await new Promise((resolve, reject) => {
+        const ws = fs.createWriteStream(dest);
+        req.pipe(ws);
+        ws.on("finish", resolve);
+        ws.on("error", reject);
+        req.on("error", reject);
+      });
+      const st = fs.statSync(dest);
+      return sendJson(res, 200, { ok: true, name: safeName, path: dest, size: st.size });
     }
 
     // 5. Wireless ADB pair & connect
