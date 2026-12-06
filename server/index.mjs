@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as adb from "./adb.mjs";
@@ -330,10 +331,49 @@ function readJsonBody(req) {
   });
 }
 
+function parseCookies(req) {
+  const out = {};
+  const raw = req.headers.cookie || "";
+  for (const part of raw.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx > 0) out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+  }
+  return out;
+}
+
 function checkAuth(req) {
   if (!AUTH_TOKEN) return true;
   const auth = req.headers.authorization || "";
-  return auth === `Bearer ${AUTH_TOKEN}`;
+  if (auth === `Bearer ${AUTH_TOKEN}`) return true;
+  const cookies = parseCookies(req);
+  if (cookies.ar_token === AUTH_TOKEN) return true;
+  return false;
+}
+
+function getShareUrls() {
+  const ifaces = os.networkInterfaces();
+  const urls = [];
+  for (const list of Object.values(ifaces)) {
+    for (const info of list || []) {
+      if (info.family !== "IPv4" || info.internal) continue;
+      const ip = info.address;
+      const isTailscale = ip.startsWith("100.");
+      const isLan = ip.startsWith("192.168.") || ip.startsWith("10.") || /^172\.(1[6-9]|2\d|3[01])\./.test(ip);
+      if (!isTailscale && !isLan) continue;
+      const tokenQs = AUTH_TOKEN ? `/?ar_token=${encodeURIComponent(AUTH_TOKEN)}` : "/";
+      urls.push({
+        label: isTailscale ? "Tailscale P2P" : "局域网直连",
+        ip,
+        url: `http://${ip}:${PORT}${tokenQs}`,
+      });
+    }
+  }
+  // Prefer Tailscale first, then 192.168.x.x
+  urls.sort((a, b) => {
+    const score = (u) => (u.ip.startsWith("100.") ? 0 : u.ip.startsWith("192.168.") ? 1 : 2);
+    return score(a) - score(b);
+  });
+  return urls;
 }
 
 const server = http.createServer(async (req, res) => {
@@ -341,8 +381,17 @@ const server = http.createServer(async (req, res) => {
   const pathname = url.pathname;
 
   try {
-    // 1. Static Web Console
+    // 1. Static Web Console (supports ?ar_token=... QR auto-login cookie)
     if (req.method === "GET" && (pathname === "/" || pathname === "/index.html")) {
+      const qsToken = url.searchParams.get("ar_token");
+      if (AUTH_TOKEN && qsToken && qsToken === AUTH_TOKEN) {
+        res.writeHead(302, {
+          Location: "/",
+          "Set-Cookie": `ar_token=${encodeURIComponent(AUTH_TOKEN)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`,
+        });
+        res.end();
+        return;
+      }
       const html = fs.readFileSync(path.join(WEB_DIR, "index.html"), "utf8");
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       res.end(html);
@@ -376,6 +425,26 @@ const server = http.createServer(async (req, res) => {
         adb: adbInfo,
         deviceCount: devices.length,
         mcpEndpoint: `http://${HOST}:${PORT}/mcp`,
+      });
+    }
+
+    // 3b. Share-to-phone QR code (scan from Phone B to control without typing IP/Token)
+    if (req.method === "GET" && pathname === "/api/share-qr") {
+      const urls = getShareUrls();
+      const targetUrl = url.searchParams.get("url") || (urls[0] ? urls[0].url : `http://127.0.0.1:${PORT}/`);
+      let svg = "";
+      try {
+        svg = renderQrSvg(targetUrl, { margin: 4, moduleSize: 6 });
+      } catch {
+        svg = "";
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        host: HOST,
+        lanExposed: HOST === "0.0.0.0" || HOST === "::",
+        targetUrl,
+        urls,
+        svg,
       });
     }
 
