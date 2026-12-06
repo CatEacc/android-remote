@@ -635,8 +635,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "GET" && pathname === "/api/desktop/stream") {
       if (!winDesktop.isWindowsDesktopSupported()) return sendJson(res, 400, { ok: false, error: "Windows only" });
-      const w = Math.min(1920, Math.max(480, Number(url.searchParams.get("w") || 1280)));
-      const q = Math.min(90, Math.max(30, Number(url.searchParams.get("q") || 60)));
+      const w = Math.min(1920, Math.max(480, Number(url.searchParams.get("w") || 960)));
+      const q = Math.min(85, Math.max(25, Number(url.searchParams.get("q") || 45)));
       res.writeHead(200, {
         "Content-Type": "multipart/x-mixed-replace; boundary=arframe",
         "Cache-Control": "no-store",
@@ -652,14 +652,21 @@ const server = http.createServer(async (req, res) => {
           try {
             const jpg = await winDesktop.captureDesktopJpeg(w, q);
             if (closed) break;
-            res.write(`--arframe\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpg.length}\r\n\r\n`);
-            res.write(jpg);
-            res.write("\r\n");
+            const header = Buffer.from(`--arframe\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpg.length}\r\n\r\n`);
+            const packet = Buffer.concat([header, jpg, Buffer.from("\r\n")]);
+            const ok = res.write(packet);
+            if (!ok && !closed) {
+              await new Promise((resolve) => {
+                const done = () => { res.off("drain", done); res.off("close", done); resolve(); };
+                res.once("drain", done);
+                res.once("close", done);
+              });
+            }
           } catch {
-            await new Promise((r) => setTimeout(r, 300));
+            await new Promise((r) => setTimeout(r, 200));
           }
           const elapsed = Date.now() - t0;
-          const delay = Math.max(15, 55 - elapsed);
+          const delay = Math.max(10, 42 - elapsed);
           await new Promise((r) => setTimeout(r, delay));
         }
         try { res.end(); } catch {}

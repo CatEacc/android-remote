@@ -34,12 +34,20 @@ public static class WinDeskHelper {
     static ImageCodecInfo jpegCodec;
     static int screenW = 1920;
     static int screenH = 1080;
+    static Bitmap rawBmp;
+    static Graphics rawG;
+    static Bitmap scaledBmp;
+    static Graphics scaledG;
+    static int lastDstW = 0;
+    static int lastDstH = 0;
 
     public static void Init() {
         try { SetProcessDPIAware(); } catch {}
         var bounds = Screen.PrimaryScreen.Bounds;
         screenW = bounds.Width;
         screenH = bounds.Height;
+        rawBmp = new Bitmap(screenW, screenH, PixelFormat.Format32bppArgb);
+        rawG = Graphics.FromImage(rawBmp);
         foreach (var c in ImageCodecInfo.GetImageEncoders()) {
             if (c.MimeType == "image/jpeg") { jpegCodec = c; break; }
         }
@@ -56,34 +64,32 @@ public static class WinDeskHelper {
             dstW = maxWidth;
             dstH = (int)Math.Round((double)screenH * maxWidth / screenW);
         }
-        using (var raw = new Bitmap(screenW, screenH, PixelFormat.Format32bppArgb)) {
-            using (var g = Graphics.FromImage(raw)) {
-                g.CopyFromScreen(0, 0, 0, 0, new Size(screenW, screenH), CopyPixelOperation.SourceCopy);
+        rawG.CopyFromScreen(0, 0, 0, 0, new Size(screenW, screenH), CopyPixelOperation.SourceCopy);
+        Bitmap target = rawBmp;
+        if (dstW != screenW) {
+            if (scaledBmp == null || lastDstW != dstW || lastDstH != dstH) {
+                if (scaledG != null) scaledG.Dispose();
+                if (scaledBmp != null) scaledBmp.Dispose();
+                scaledBmp = new Bitmap(dstW, dstH, PixelFormat.Format24bppRgb);
+                scaledG = Graphics.FromImage(scaledBmp);
+                scaledG.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.Low;
+                scaledG.CompositingQuality = System.Drawing.Drawing2D.CompositingQuality.HighSpeed;
+                lastDstW = dstW;
+                lastDstH = dstH;
             }
-            Bitmap target = raw;
-            bool needDispose = false;
-            if (dstW != screenW) {
-                target = new Bitmap(dstW, dstH, PixelFormat.Format32bppArgb);
-                needDispose = true;
-                using (var g2 = Graphics.FromImage(target)) {
-                    g2.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.Bilinear;
-                    g2.DrawImage(raw, 0, 0, dstW, dstH);
+            scaledG.DrawImage(rawBmp, 0, 0, dstW, dstH);
+            target = scaledBmp;
+        }
+        using (var ms = new MemoryStream(65536)) {
+            if (jpegCodec != null) {
+                using (var ep = new EncoderParameters(1)) {
+                    ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, quality);
+                    target.Save(ms, jpegCodec, ep);
                 }
+            } else {
+                target.Save(ms, ImageFormat.Jpeg);
             }
-            try {
-                using (var ms = new MemoryStream()) {
-                    if (jpegCodec != null) {
-                        var ep = new EncoderParameters(1);
-                        ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, quality);
-                        target.Save(ms, jpegCodec, ep);
-                    } else {
-                        target.Save(ms, ImageFormat.Jpeg);
-                    }
-                    return Convert.ToBase64String(ms.ToArray());
-                }
-            } finally {
-                if (needDispose) target.Dispose();
-            }
+            return Convert.ToBase64String(ms.ToArray());
         }
     }
 
