@@ -276,9 +276,14 @@ public final class RemoteDisplay {
         Method getInstance = dmGlobalCls.getMethod("getInstance");
         Object dmGlobal = getInstance.invoke(null);
 
+        // Trusted VirtualDisplay flags (allows shell UID 2000 to launch apps via am start --display <id> on Android 14/15+)
         int flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC
-                | DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION
-                | DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY;
+                | DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY
+                | (1 << 6)   // VIRTUAL_DISPLAY_FLAG_SUPPORTS_TOUCH
+                | (1 << 7)   // VIRTUAL_DISPLAY_FLAG_ROTATES_WITH_CONTENT
+                | (1 << 8)   // VIRTUAL_DISPLAY_FLAG_DESTROY_CONTENT_ON_REMOVAL
+                | (1 << 9)   // VIRTUAL_DISPLAY_FLAG_SHOULD_SHOW_SYSTEM_DECORATIONS
+                | (1 << 10); // VIRTUAL_DISPLAY_FLAG_TRUSTED
 
         Class<?> builderCls = Class.forName("android.hardware.display.VirtualDisplayConfig$Builder");
         Object builder = builderCls.getConstructor(String.class, int.class, int.class, int.class)
