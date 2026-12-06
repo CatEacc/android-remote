@@ -383,6 +383,50 @@
     }
     .zoom-btn.active { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
 
+    .phone-frame.cinema {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      border-radius: 0;
+      padding: 0;
+      margin: 0;
+      width: 100vw;
+      height: 100vh;
+      background: #000000;
+    }
+    .phone-frame.cinema #screenImg,
+    .phone-frame.cinema #screenCanvas {
+      max-width: 100vw !important;
+      max-height: 100vh !important;
+      height: 100vh !important;
+      border-radius: 0 !important;
+    }
+    .phone-frame.rot90 #screenImg,
+    .phone-frame.rot90 #screenCanvas {
+      transform: rotate(-90deg);
+    }
+    .phone-frame.crop-wide #screenImg,
+    .phone-frame.crop-wide #screenCanvas {
+      transform: scale(2.15);
+    }
+    .cinema-exit {
+      display: none;
+      position: fixed;
+      top: 14px;
+      right: 16px;
+      z-index: 65;
+      background: rgba(17, 24, 39, 0.82);
+      color: #ffffff;
+      border: 1px solid rgba(255,255,255,0.22);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      gap: 8px;
+      align-items: center;
+    }
+    .phone-frame.cinema .cinema-exit { display: inline-flex; }
+
     .phone-frame {
       position: relative;
       display: inline-flex;
@@ -913,6 +957,8 @@
             <button class="zoom-btn active" data-zoom="calc(100vh - 206px)">自适应</button>
             <button class="zoom-btn" data-zoom="860px">大</button>
           </div>
+          <button id="btnStageRotate" style="padding:5px 10px;font-size:12px;" title="旋转横屏画面 90 度">旋转</button>
+          <button id="btnStageCinema" style="padding:5px 10px;font-size:12px;" title="横屏视频放大全屏（消除上下黑边）">全屏看片</button>
           <button id="btnAudio" style="padding:5px 10px;font-size:12px;">声音: 关</button>
           <button id="btnToggleStream" style="padding:5px 10px;font-size:12px;">暂停画面</button>
           <button id="btnExitControl" class="btn-exit-ctrl" type="button">退出控制</button>
@@ -920,7 +966,12 @@
         </div>
       </div>
 
-      <div class="phone-frame">
+      <div class="phone-frame" id="phoneFrame">
+        <div class="cinema-exit" id="cinemaExitBar">
+          <button id="btnCinemaCrop" type="button" style="background:rgba(255,255,255,0.14);color:#fff;border:none;padding:4px 10px;font-size:11.5px;">切换放大/原比例</button>
+          <button id="btnCinemaRot" type="button" style="background:rgba(255,255,255,0.14);color:#fff;border:none;padding:4px 10px;font-size:11.5px;">旋转 90°</button>
+          <button id="btnCinemaClose" type="button" style="background:#ef4444;color:#fff;border:none;padding:4px 10px;font-size:11.5px;">退出全屏</button>
+        </div>
         <img id="screenImg" alt="Android Screen" draggable="false" />
         <canvas id="screenCanvas" style="display:none;"></canvas>
       </div>
@@ -2562,6 +2613,34 @@
 
       $("railAppsBtn").onclick = () => $("btnLeftDrawer").click();
       $("railMcpBtn").onclick = () => $("btnRightDrawer").click();
+
+      // Rotate 90 & Fullscreen Cinema Zoom for landscape phone videos
+      const pFrame = $("phoneFrame");
+      $("btnStageRotate").onclick = () => {
+        pFrame.classList.remove("crop-wide");
+        pFrame.classList.toggle("rot90");
+      };
+      $("btnStageCinema").onclick = () => {
+        pFrame.classList.add("cinema");
+        if (!pFrame.classList.contains("rot90")) pFrame.classList.add("crop-wide");
+        if (document.documentElement.requestFullscreen) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        }
+      };
+      $("btnCinemaCrop").onclick = () => {
+        pFrame.classList.remove("rot90");
+        pFrame.classList.toggle("crop-wide");
+      };
+      $("btnCinemaRot").onclick = () => {
+        pFrame.classList.remove("crop-wide");
+        pFrame.classList.toggle("rot90");
+      };
+      $("btnCinemaClose").onclick = () => {
+        pFrame.classList.remove("cinema", "crop-wide", "rot90");
+        if (document.fullscreenElement && document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        }
+      };
       $("btnExitControl").onclick = () => {
         try { stopH264Stream(); } catch {}
         try { stopAudioStream(); } catch {}
