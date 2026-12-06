@@ -1055,9 +1055,9 @@
           <div>
             <div class="desk-sec-title">画面清晰度（免费不限速）</div>
             <div class="desk-seg">
-              <button class="desk-opt" data-dq="960:48" type="button">流畅</button>
-              <button class="desk-opt active" data-dq="1280:62" type="button">高清</button>
-              <button class="desk-opt" data-dq="1920:76" type="button">原画</button>
+              <button class="desk-opt active" data-dq="960:45" type="button">流畅</button>
+              <button class="desk-opt" data-dq="1280:56" type="button">高清</button>
+              <button class="desk-opt" data-dq="1600:68" type="button">原画</button>
             </div>
           </div>
 
@@ -2328,7 +2328,7 @@
       let userPinnedConnect = false;
       const isLocalClient = location.hostname === "127.0.0.1" || location.hostname === "localhost";
       let deskRightMode = false;
-      let deskQuality = { w: 1280, q: 62 };
+      let deskQuality = { w: 960, q: 45 };
 
       if (!isLocalClient) {
         $("remoteBootOverlay").classList.add("open");
