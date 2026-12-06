@@ -598,7 +598,14 @@
         <button id="btnCloseRight" style="padding:4px 9px; font-size:11.5px;">收起</button>
       </div>
     </div>
+    <div class="tab-row">
+      <button class="tab-btn active" id="mcpTabHttp">HTTP 直连（推荐）</button>
+      <button class="tab-btn" id="mcpTabStdio">Stdio 模式</button>
+    </div>
     <div class="code-box" id="mcpConfigBox"></div>
+    <div id="mcpHint" style="font-size:11.5px; color:var(--dim); line-height:1.5;">
+      Claude Code / Cursor / Antigravity 直接粘贴上方 JSON；支持 10 个工具（含 UI 控件树精准定位与 Logcat 调试）。
+    </div>
 
     <div class="panel-title">
       <span>操作日志</span>
@@ -784,16 +791,47 @@
       return state.devices.find((d) => d.id === state.activeId) || null;
     }
 
+    let mcpEndpointCache = `${location.origin}/mcp`;
+    let mcpMode = "http";
+
     function renderMcpConfig(endpoint) {
-      const cfg = {
-        mcpServers: {
-          "android-remote": {
-            url: endpoint || `${location.origin}/mcp`,
-          },
-        },
-      };
+      if (endpoint) mcpEndpointCache = endpoint;
+      const cfg =
+        mcpMode === "stdio"
+          ? {
+              mcpServers: {
+                "android-remote": {
+                  command: "node",
+                  args: ["/path/to/android-remote/server/mcp-stdio.mjs"],
+                },
+              },
+            }
+          : {
+              mcpServers: {
+                "android-remote": {
+                  url: mcpEndpointCache,
+                },
+              },
+            };
       $("mcpConfigBox").textContent = JSON.stringify(cfg, null, 2);
+      $("mcpHint").textContent =
+        mcpMode === "stdio"
+          ? "适合只支持本地命令行 MCP 的客户端；把 /path/to/android-remote 替换为你本地仓库路径，运行前保持 npm start 启动。"
+          : "Claude Code 一行接入: claude mcp add --transport http android-remote " + mcpEndpointCache;
     }
+
+    $("mcpTabHttp").onclick = () => {
+      mcpMode = "http";
+      $("mcpTabHttp").classList.add("active");
+      $("mcpTabStdio").classList.remove("active");
+      renderMcpConfig();
+    };
+    $("mcpTabStdio").onclick = () => {
+      mcpMode = "stdio";
+      $("mcpTabStdio").classList.add("active");
+      $("mcpTabHttp").classList.remove("active");
+      renderMcpConfig();
+    };
 
     function renderDevices() {
       const list = $("deviceList");
