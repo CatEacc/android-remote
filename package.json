@@ -1,7 +1,7 @@
 {
   "name": "android-remote",
-  "version": "1.0.0",
-  "description": "android-remote — Headless Android Virtual Display, Multi-Device Web Matrix & AI Phone-Use MCP Server",
+  "version": "1.1.0",
+  "description": "AR远控 (android-remote) — Zero-dependency Cross-Platform 60 FPS Remote Control (Windows / macOS / Linux / Android) & AI Phone-Use MCP Server",
   "type": "module",
   "license": "Apache-2.0",
   "scripts": {
