@@ -15,6 +15,22 @@ import { spawn, spawnSync } from "node:child_process";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const serverEntry = path.join(rootDir, "server", "index.mjs");
+const configPath = path.join(rootDir, "ar-config.json");
+
+function readSavedPort() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(configPath, "utf8"));
+    const p = Number(raw?.port);
+    if (Number.isInteger(p) && p >= 1024 && p <= 65535) return p;
+  } catch {}
+  return 0;
+}
+
+function savePort(port) {
+  try {
+    fs.writeFileSync(configPath, JSON.stringify({ port }, null, 2) + "\n", "utf8");
+  } catch {}
+}
 
 const ESC = "\x1b";
 const R = `${ESC}[0m`;
@@ -207,9 +223,18 @@ async function choosePort() {
   printCatEaccLogo();
   ensureWindowsFirewall();
 
-  const defaultPort = await pickRandomFreePort();
-  console.log(`  默认随机端口: ${GREEN}${defaultPort}${R} ${DIM}(已检测空闲可用)${R}`);
-  console.log(`  直接按 ${YELLOW}[回车]${R} 使用随机端口，或输入自定义端口 ${DIM}(1024-65535)${R}`);
+  const saved = readSavedPort();
+  let defaultPort = 0;
+  let portHint = "";
+  if (saved && (await isPortFree(saved))) {
+    defaultPort = saved;
+    portHint = `(已记住上次端口，手机 App 无需重新扫码)`;
+  } else {
+    defaultPort = await pickRandomFreePort();
+    portHint = `(已检测空闲可用，确认后自动记住)`;
+  }
+  console.log(`  默认端口: ${GREEN}${defaultPort}${R} ${DIM}${portHint}${R}`);
+  console.log(`  直接按 ${YELLOW}[回车]${R} 启动，或输入自定义端口 ${DIM}(1024-65535)${R}`);
   console.log("");
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
@@ -225,6 +250,7 @@ async function choosePort() {
         console.log(`  ${YELLOW}[提示]${R} 端口 ${port} 已被占用，请换一个端口。`);
         continue;
       }
+      savePort(port);
       return port;
     }
   } finally {
