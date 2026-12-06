@@ -8,65 +8,131 @@
   <title>AR远控 — CatEacc 桌面工作台</title>
   <style>
     :root, html[data-theme="light"] {
-      --bg: #f7f6f2;
-      --rail: #efece6;
-      --card: #ffffff;
-      --card-soft: #f2f0ea;
-      --surface: rgba(255, 255, 255, 0.92);
-      --surface-strong: #ffffff;
-      --border: rgba(20, 21, 24, 0.08);
-      --border-hi: rgba(20, 21, 24, 0.16);
-      --text: #141518;
-      --muted: #5c606a;
-      --dim: #8a8f9b;
-      --ink: #141518;
+      --bg: #f3f2ec;
+      --dot-grid: rgba(20, 20, 20, 0.085);
+      --rail: rgba(245, 244, 240, 0.88);
+      --card: rgba(255, 255, 255, 0.82);
+      --card-soft: rgba(240, 239, 233, 0.85);
+      --surface: rgba(255, 255, 255, 0.76);
+      --surface-strong: rgba(255, 255, 255, 0.94);
+      --glass-dock: rgba(255, 255, 255, 0.72);
+      --border: rgba(20, 20, 20, 0.14);
+      --border-hi: rgba(20, 20, 20, 0.28);
+      --hw-border: #141414;
+      --text: #111111;
+      --muted: #52524e;
+      --dim: #787771;
+      --ink: #141414;
       --ink-text: #ffffff;
-      --ok: #059669;
-      --ok-bg: #e6f7f0;
-      --warn: #d97706;
-      --err: #dc2626;
-      --shadow-sm: 0 2px 10px rgba(20, 21, 24, 0.04);
-      --shadow-md: 0 14px 36px rgba(20, 21, 24, 0.08);
+      --accent: #ffd600;
+      --accent-ink: #111111;
+      --signal: #ff3b1d;
+      --ok: #15803d;
+      --ok-bg: rgba(22, 163, 74, 0.12);
+      --warn: #b45309;
+      --err: #ff3b1d;
+      --glow-border: rgba(255, 214, 0, 0.95);
+      --glow-border-mid: rgba(255, 59, 29, 0.35);
+      --glow-fill: rgba(255, 214, 0, 0.18);
+      --shadow-sm: 0 4px 16px rgba(20, 20, 20, 0.06);
+      --shadow-md: 0 18px 44px rgba(20, 20, 20, 0.12);
       --radius: 18px;
     }
 
     html[data-theme="dark"] {
-      --bg: #0b0c10;
-      --rail: #12141a;
-      --card: #171a22;
-      --card-soft: #1d212c;
-      --surface: rgba(23, 26, 34, 0.92);
-      --surface-strong: #171a22;
-      --border: rgba(255, 255, 255, 0.09);
-      --border-hi: rgba(255, 255, 255, 0.20);
-      --text: #f3f4f6;
-      --muted: #9ca3af;
-      --dim: #6b7280;
-      --ink: #f3f4f6;
-      --ink-text: #0b0c10;
-      --ok: #34d399;
-      --ok-bg: rgba(52, 211, 153, 0.14);
-      --warn: #fbbf24;
-      --err: #f87171;
-      --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.25);
-      --shadow-md: 0 20px 50px rgba(0, 0, 0, 0.55);
+      --bg: #111214;
+      --dot-grid: rgba(255, 255, 255, 0.065);
+      --rail: rgba(20, 21, 24, 0.88);
+      --card: rgba(28, 29, 34, 0.78);
+      --card-soft: rgba(36, 38, 45, 0.85);
+      --surface: rgba(26, 27, 32, 0.74);
+      --surface-strong: rgba(24, 25, 30, 0.94);
+      --glass-dock: rgba(24, 25, 30, 0.68);
+      --border: rgba(255, 255, 255, 0.12);
+      --border-hi: rgba(255, 255, 255, 0.24);
+      --hw-border: rgba(255, 255, 255, 0.22);
+      --text: #f4f3ee;
+      --muted: #a1a1aa;
+      --dim: #71717a;
+      --ink: #ffd600;
+      --ink-text: #111111;
+      --accent: #ffd600;
+      --accent-ink: #111111;
+      --signal: #ff3b1d;
+      --ok: #4ade80;
+      --ok-bg: rgba(74, 222, 128, 0.14);
+      --warn: #ffd600;
+      --err: #ff3b1d;
+      --glow-border: rgba(255, 214, 0, 0.92);
+      --glow-border-mid: rgba(255, 255, 255, 0.26);
+      --glow-fill: rgba(255, 214, 0, 0.13);
+      --shadow-sm: 0 6px 20px rgba(0, 0, 0, 0.35);
+      --shadow-md: 0 24px 56px rgba(0, 0, 0, 0.65);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { height: 100%; overflow: hidden; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", Roboto, sans-serif;
-      background: var(--bg);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px);
+      background-size: 22px 22px;
       color: var(--text);
       display: grid;
-      grid-template-columns: 238px 1fr;
+      grid-template-columns: 244px 1fr;
+      -webkit-font-smoothing: antialiased;
     }
 
-    /* Left Warm Alabaster Sidebar Rail */
+    /* CatEacc Portal Signature: Frosted Glass + Localized Cursor Hover Glow */
+    .ar-glow {
+      position: relative;
+      backdrop-filter: blur(20px) saturate(165%);
+      -webkit-backdrop-filter: blur(20px) saturate(165%);
+      transition: box-shadow 0.22s ease, border-color 0.22s ease, transform 0.14s ease;
+    }
+    .ar-glow::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      padding: 1.5px;
+      pointer-events: none;
+      z-index: 4;
+      opacity: 0;
+      background: radial-gradient(220px circle at var(--mx, 50%) var(--my, 50%), var(--glow-border), var(--glow-border-mid) 45%, transparent 72%);
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      mask-composite: exclude;
+      transition: opacity 0.24s ease;
+    }
+    .ar-glow::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0;
+      background: radial-gradient(280px circle at var(--mx, 50%) var(--my, 50%), var(--glow-fill), transparent 70%);
+      transition: opacity 0.24s ease;
+    }
+    .ar-glow:hover::before,
+    .ar-glow:hover::after {
+      opacity: 1;
+    }
+    .ar-glow > * {
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Left Swiss-Industrial Hardware Rail */
     .rail {
       background: var(--rail);
-      border-right: 1px solid var(--border);
-      padding: 16px 12px 14px;
+      backdrop-filter: blur(22px) saturate(150%);
+      -webkit-backdrop-filter: blur(22px) saturate(150%);
+      border-right: 1.5px solid var(--hw-border);
+      padding: 18px 13px 14px;
       display: flex;
       flex-direction: column;
       gap: 14px;
@@ -82,47 +148,60 @@
       display: flex;
       align-items: center;
       gap: 10px;
-      font-weight: 800;
-      font-size: 15.5px;
-      letter-spacing: -0.02em;
+      font-weight: 900;
+      font-size: 16px;
+      letter-spacing: -0.03em;
     }
     .brand-mark {
-      width: 30px;
-      height: 30px;
+      width: 32px;
+      height: 32px;
       border-radius: 9px;
-      background: var(--ink);
-      color: var(--ink-text);
+      background: #141414;
+      color: #f5f4f0;
       display: grid;
       place-items: center;
       font-size: 12px;
       font-weight: 900;
-      letter-spacing: -0.04em;
+      letter-spacing: -0.02em;
+      position: relative;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .brand-mark::after {
+      content: "";
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--signal);
     }
     .theme-pill {
-      border: 1px solid var(--border-hi);
+      border: 1.2px solid var(--hw-border);
       background: var(--card);
-      color: var(--muted);
-      padding: 4px 9px;
+      color: var(--text);
+      padding: 4px 10px;
       border-radius: 999px;
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 700;
       cursor: pointer;
     }
-    .theme-pill:hover { color: var(--text); }
+    .theme-pill:hover { background: var(--accent); color: var(--accent-ink); border-color: #141414; }
 
     .badge {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      font-size: 11.5px;
-      font-weight: 600;
+      gap: 7px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11px;
+      font-weight: 700;
       padding: 6px 10px;
       border-radius: 10px;
       background: var(--card);
-      border: 1px solid var(--border);
+      border: 1.2px solid var(--border-hi);
       color: var(--muted);
     }
-    .badge.ok { color: var(--ok); background: var(--ok-bg); border-color: transparent; }
+    .badge.ok { color: var(--ok); background: var(--ok-bg); border-color: rgba(22, 163, 74, 0.28); }
     .badge.warn { color: var(--warn); }
 
     .rail-group {
@@ -131,63 +210,74 @@
       gap: 4px;
     }
     .rail-label {
-      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 10.5px;
       font-weight: 700;
       color: var(--dim);
       padding: 2px 8px 4px;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
     }
     .rail-item {
-      border: none;
+      border: 1.2px solid transparent;
       background: transparent;
       color: var(--muted);
       padding: 9px 11px;
-      border-radius: 12px;
-      font-size: 13.5px;
-      font-weight: 600;
+      border-radius: 11px;
+      font-size: 13px;
+      font-weight: 700;
       text-align: left;
       display: flex;
       align-items: center;
       gap: 10px;
       cursor: pointer;
-      transition: background 0.14s ease, color 0.14s ease;
+      transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
     }
-    .rail-item:hover { background: rgba(128, 128, 128, 0.08); color: var(--text); }
+    .rail-item:hover { background: var(--card-soft); color: var(--text); border-color: var(--border); }
     .rail-item.active {
-      background: var(--card);
-      color: var(--text);
+      background: var(--ink);
+      color: var(--ink-text);
+      border-color: var(--hw-border);
       box-shadow: var(--shadow-sm);
     }
+    html[data-theme="light"] .rail-item.active svg { color: var(--accent); }
 
     .rail-devices {
       display: flex;
       flex-direction: column;
-      gap: 5px;
+      gap: 7px;
     }
     .rail-empty {
       font-size: 12px;
       color: var(--dim);
-      padding: 8px 10px;
+      padding: 9px 10px;
       border-radius: 10px;
-      background: rgba(128, 128, 128, 0.06);
+      border: 1px dashed var(--border-hi);
+      background: var(--card-soft);
     }
     .rail-dev {
-      border: 1px solid transparent;
-      background: transparent;
+      border: 1.2px solid var(--border-hi);
+      background: var(--card);
       color: var(--text);
-      padding: 8px 10px;
-      border-radius: 11px;
+      padding: 9px 11px;
+      border-radius: 13px;
       font-size: 12.5px;
-      font-weight: 600;
+      font-weight: 700;
       display: flex;
       align-items: center;
       gap: 8px;
       cursor: pointer;
       text-align: left;
     }
-    .rail-dev:hover { background: rgba(128, 128, 128, 0.08); }
-    .rail-dev.active { background: var(--card); border-color: var(--border); box-shadow: var(--shadow-sm); }
-    .rail-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex-shrink: 0; }
+    .rail-dev:hover { border-color: var(--hw-border); transform: translateY(-1px); }
+    .rail-dev.active {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: #141414;
+      box-shadow: 0 4px 0 rgba(20, 20, 20, 0.12);
+    }
+    .rail-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--signal); flex-shrink: 0; }
+    .rail-dev.active .rail-dot { background: var(--signal); box-shadow: 0 0 0 2px rgba(255, 59, 29, 0.25); }
     .rail-dev-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
     .rail-foot {
@@ -198,11 +288,22 @@
       flex-direction: column;
       gap: 8px;
     }
+    .rail-foot::before {
+      content: "";
+      display: block;
+      height: 12px;
+      margin: 0 6px;
+      background-image: radial-gradient(var(--text) 1.1px, transparent 1.1px);
+      background-size: 6px 6px;
+      opacity: 0.28;
+    }
     .rail-author {
-      font-size: 11.5px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11px;
+      font-weight: 700;
       color: var(--dim);
       text-decoration: none;
-      padding: 2px 8px;
+      padding: 2px 6px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -216,20 +317,20 @@
       display: flex;
       flex-direction: column;
       position: relative;
-      background: var(--bg);
+      background: transparent;
     }
 
     /* Buttons */
     button {
-      border: 1px solid var(--border-hi);
+      border: 1.2px solid var(--hw-border);
       background: var(--card);
       color: var(--text);
       padding: 7px 13px;
       border-radius: 11px;
       font-size: 12.5px;
-      font-weight: 600;
+      font-weight: 700;
       cursor: pointer;
-      transition: transform 0.1s ease, background 0.14s ease, border-color 0.14s ease;
+      transition: transform 0.1s ease, background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
       white-space: nowrap;
     }
     button:hover { background: var(--card-soft); }
@@ -237,9 +338,14 @@
     button.primary {
       background: var(--ink);
       color: var(--ink-text);
-      border-color: var(--ink);
+      border-color: var(--hw-border);
     }
-    button.primary:hover { opacity: 0.9; background: var(--ink); }
+    button.primary:hover { opacity: 0.92; background: var(--ink); }
+    .btn-exit-ctrl {
+      background: var(--signal) !important;
+      color: #ffffff !important;
+      border-color: var(--signal) !important;
+    }
 
     /* Unified Single-Card Connection Hub */
     .connect-hub {
@@ -260,11 +366,11 @@
 
     .hub-card {
       width: 100%;
-      background: var(--card);
-      border: 1px solid var(--border);
+      background: var(--surface);
+      border: 1.5px solid var(--hw-border);
       border-radius: 24px;
       padding: 24px 22px 20px;
-      box-shadow: var(--shadow-sm);
+      box-shadow: var(--shadow-md);
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -360,17 +466,19 @@
       flex-wrap: wrap;
       gap: 8px;
       padding: 8px 14px;
-      border-radius: 14px;
+      border-radius: 16px;
       background: var(--surface);
-      border: 1px solid var(--border);
+      border: 1.5px solid var(--hw-border);
       box-shadow: var(--shadow-sm);
-      backdrop-filter: blur(12px);
+      backdrop-filter: blur(20px) saturate(165%);
+      -webkit-backdrop-filter: blur(20px) saturate(165%);
     }
-    .stage-device-name { font-size: 13.5px; font-weight: 800; color: var(--text); }
+    .stage-device-name { font-size: 14px; font-weight: 900; letter-spacing: -0.02em; color: var(--text); }
     .zoom-group {
       display: inline-flex;
       background: var(--card-soft);
-      border-radius: 9px;
+      border: 1.2px solid var(--hw-border);
+      border-radius: 10px;
       padding: 2px;
       gap: 2px;
     }
@@ -378,11 +486,12 @@
       border: none;
       background: transparent;
       color: var(--muted);
-      padding: 4px 8px;
+      padding: 4px 9px;
       border-radius: 7px;
       font-size: 11.5px;
+      font-weight: 700;
     }
-    .zoom-btn.active { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .zoom-btn.active { background: #141414; color: var(--accent); box-shadow: none; }
 
     .phone-frame.cinema {
       position: fixed;
@@ -454,10 +563,15 @@
     }
 
     .control-bar {
-      width: min(500px, 100%);
+      width: min(560px, 100%);
       display: flex;
       flex-direction: column;
       gap: 8px;
+      padding: 10px 12px;
+      border-radius: 18px;
+      background: var(--glass-dock);
+      border: 1.5px solid var(--hw-border);
+      box-shadow: var(--shadow-md), inset 0 1px 0 rgba(255, 255, 255, 0.35);
     }
     .key-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
     .input-row { display: flex; gap: 8px; }
@@ -923,7 +1037,7 @@
         <h1>扫码连接</h1>
         <p>配对一次自动记住端口与设备，下次打开免重扫自动重连。</p>
       </div>
-      <div class="hub-card">
+      <div class="hub-card ar-glow">
         <!-- Main Face: AR-Remote App Scan to Connect -->
         <div class="hub-pane" id="hubPaneShare">
           <span class="hub-step-tag" id="hubShareTag">AR远控 App · 扫码直连</span>
@@ -964,7 +1078,7 @@
 
     <!-- View 2: Immersive 60 FPS Phone Stage -->
     <section class="stage-main" id="stageMain">
-      <div class="stage-bar">
+      <div class="stage-bar ar-glow">
         <span class="stage-device-name" id="activeDeviceTitle">未选择设备</span>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           <div class="zoom-group" title="切换视频画质与分辨率">
@@ -998,7 +1112,7 @@
         <canvas id="screenCanvas" style="display:none;"></canvas>
       </div>
 
-      <div class="control-bar">
+      <div class="control-bar ar-glow">
         <div class="key-row">
           <button data-key="BACK">返回</button>
           <button data-key="HOME">主页</button>
@@ -3087,6 +3201,15 @@
         await origRefresh();
         renderRailDevices();
       };
+
+      // CatEacc signature localized cursor hover glow on frosted glass panels
+      document.addEventListener("pointermove", (ev) => {
+        const el = ev.target && ev.target.closest ? ev.target.closest(".ar-glow") : null;
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        el.style.setProperty("--mx", `${ev.clientX - r.left}px`);
+        el.style.setProperty("--my", `${ev.clientY - r.top}px`);
+      }, { passive: true });
 
       // Trigger immediately via the patched function so remote high-latency clients always auto-enter stage
       refreshHealthAndDevices();
