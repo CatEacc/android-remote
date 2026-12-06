@@ -522,16 +522,19 @@ export function spawnDesktopH264({ maxWidth = 1600, fps = 60, bitrate = 5_000_00
   const enc = detectBestEncoder(bin);
   const w = Math.max(640, Math.min(1920, Math.floor(maxWidth / 2) * 2));
   const rate = Math.max(15, Math.min(60, Number(fps) || 60));
-  const br = `${Math.round(Math.max(1_000_000, Math.min(16_000_000, bitrate)) / 1000)}k`;
+  const brKbps = Math.round(Math.max(1_000_000, Math.min(16_000_000, bitrate)) / 1000);
+  const br = `${brKbps}k`;
+  const buf = `${Math.max(400, Math.round(brKbps / 3))}k`;
+  const gop = String(Math.max(20, Math.round(rate / 2)));
 
   const encArgs =
     enc === "h264_nvenc"
-      ? ["-c:v", "h264_nvenc", "-preset", "p1", "-tune", "ull", "-rc", "cbr", "-zerolatency", "1", "-b:v", br, "-maxrate", br, "-bufsize", br, "-g", String(rate)]
+      ? ["-c:v", "h264_nvenc", "-preset", "p1", "-tune", "ull", "-rc", "cbr", "-zerolatency", "1", "-b:v", br, "-maxrate", br, "-bufsize", buf, "-g", gop]
       : enc === "h264_qsv"
-      ? ["-c:v", "h264_qsv", "-preset", "veryfast", "-low_power", "1", "-b:v", br, "-g", String(rate)]
+      ? ["-c:v", "h264_qsv", "-preset", "veryfast", "-low_power", "1", "-b:v", br, "-g", gop]
       : enc === "h264_amf"
-      ? ["-c:v", "h264_amf", "-usage", "ultralowlatency", "-quality", "speed", "-b:v", br, "-g", String(rate)]
-      : ["-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-b:v", br, "-maxrate", br, "-bufsize", br, "-g", String(rate)];
+      ? ["-c:v", "h264_amf", "-usage", "ultralowlatency", "-quality", "speed", "-b:v", br, "-g", gop]
+      : ["-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-b:v", br, "-maxrate", br, "-bufsize", buf, "-g", gop];
 
   const args = [
     "-hide_banner",
