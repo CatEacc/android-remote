@@ -721,6 +721,84 @@
       white-space: nowrap;
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Fullscreen QR Scanner Overlay */
+    .scan-overlay {
+      position: fixed;
+      inset: 0;
+      background: #000000;
+      z-index: 55;
+      display: none;
+      flex-direction: column;
+    }
+    .scan-overlay.open { display: flex; }
+    .scan-video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .scan-ui {
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 24px 20px 38px;
+      background: rgba(0, 0, 0, 0.28);
+    }
+    .scan-top {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #ffffff;
+    }
+    .scan-close {
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: rgba(15, 23, 42, 0.65);
+      color: #ffffff;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .scan-frame {
+      width: 248px;
+      height: 248px;
+      border-radius: 22px;
+      border: 2.5px solid #38bdf8;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+      position: relative;
+    }
+    .scan-hint {
+      color: #f8fafc;
+      font-size: 13.5px;
+      text-align: center;
+      background: rgba(15, 23, 42, 0.72);
+      padding: 10px 16px;
+      border-radius: 14px;
+      line-height: 1.5;
+      max-width: 300px;
+    }
+    .scan-btn-big {
+      width: 100%;
+      height: 48px;
+      border: 1.5px solid #cfe3ff;
+      border-radius: 14px;
+      background: #f0f7ff;
+      color: var(--blue);
+      font-size: 15px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .scan-btn-big:active { background: #e0efff; }
   </style>
 </head>
 <body>
@@ -747,10 +825,17 @@
 
       <div class="connect-card">
         <div class="connect-title">连接其他设备</div>
-        <div class="connect-desc">输入电脑端显示的访问地址，或直接粘贴「手机扫码控」分享链接，点击即可进入 60 FPS 全屏操控。</div>
+        <div class="connect-desc">直接扫电脑网页顶部的「手机扫码控」二维码，或粘贴连接地址即可进入 60 FPS 全屏操控。</div>
+
+        <button class="scan-btn-big" id="btnStartScan" type="button">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/>
+          </svg>
+          <span>扫一扫电脑二维码</span>
+        </button>
 
         <div>
-          <label class="field-label" for="qUrl">设备地址或分享链接</label>
+          <label class="field-label" for="qUrl">或手动输入 / 粘贴设备地址</label>
           <div class="input-wrap">
             <input id="qUrl" type="url" placeholder="例如 192.168.1.5:8787 或粘贴链接" autocomplete="off" />
             <button class="paste-btn" id="btnPaste" type="button">粘贴</button>
@@ -828,7 +913,7 @@
       </section>
 
       <section class="info-card">
-        <div class="info-row"><span>应用版本</span><span>AR远控 v1.0.3</span></div>
+        <div class="info-row"><span>应用版本</span><span>AR远控 v1.0.4</span></div>
         <div class="info-row"><span>作者维护</span><span>猫e/acc (CatEacc)</span></div>
         <div class="info-row"><span>开源地址</span><span>github.com/CatEacc/android-remote</span></div>
         <div class="info-row"><span>交流频道</span><span>t.me/CatCryptoMaster</span></div>
@@ -909,6 +994,35 @@
       <h3>连接记录与运行日志</h3>
       <div class="log-pre" id="logPre">暂无记录</div>
       <div class="btn-row"><button class="s-btn primary" id="btnCloseLog" type="button">关闭</button></div>
+    </div>
+  </div>
+
+  <!-- ADB Pairing QR Smart Guide Modal -->
+  <div class="sheet-bg" id="adbHintModal">
+    <div class="sheet">
+      <h3>识别到无线调试配对码</h3>
+      <div style="font-size:13.5px;color:#475569;line-height:1.65;">
+        你扫的是电脑中间的 <b>Android 无线调试配对码</b>（用于把本机连到电脑）。<br/>
+        请点击下方按钮打开手机「开发者选项」-&gt;「无线调试」-&gt;「使用二维码配对设备」来扫描。<br/><br/>
+        如果要用本机<b>控制电脑上的设备</b>，请点电脑网页右上角的「手机扫码控」后再用本 App 扫描。
+      </div>
+      <div class="btn-row">
+        <button class="s-btn" id="btnCloseAdbHint" type="button">知道了</button>
+        <button class="s-btn primary" id="btnOpenDevSettings" type="button">打开开发者选项</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Fullscreen Camera QR Scanner -->
+  <div class="scan-overlay" id="scanOverlay">
+    <video class="scan-video" id="scanVideo" playsinline muted></video>
+    <div class="scan-ui">
+      <div class="scan-top">
+        <span style="font-size:16px;font-weight:700;">扫一扫连接</span>
+        <button class="scan-close" id="btnCloseScan" type="button">关闭</button>
+      </div>
+      <div class="scan-frame"></div>
+      <div class="scan-hint" id="scanHint">对准电脑网页顶部的「手机扫码控」二维码</div>
     </div>
   </div>
 
@@ -1249,6 +1363,86 @@
       $("logModal").classList.add("open");
     };
     $("btnCloseLog").onclick = () => $("logModal").classList.remove("open");
+
+    // Built-in Camera QR Scanner (zero-dependency WebView BarcodeDetector)
+    let scanStream = null;
+    let scanActive = false;
+
+    function stopScanner() {
+      scanActive = false;
+      $("scanOverlay").classList.remove("open");
+      if (scanStream) {
+        scanStream.getTracks().forEach((t) => t.stop());
+        scanStream = null;
+      }
+      $("scanVideo").srcObject = null;
+    }
+
+    function handleScannedText(raw) {
+      const text = (raw || "").trim();
+      if (!text) return;
+      stopScanner();
+      if (/^WIFI:T:ADB;/i.test(text)) {
+        $("adbHintModal").classList.add("open");
+        return;
+      }
+      if (/^https?:\/\//i.test(text) || /^[\d.]+:\d+/.test(text)) {
+        qUrlEl.value = text;
+        syncQuickBtn();
+        showToast("扫码成功，正在连接...");
+        upsertAndOpen(text, "", "");
+        return;
+      }
+      qUrlEl.value = text;
+      syncQuickBtn();
+      showToast("已识别内容并填入输入框");
+    }
+
+    async function startScanner() {
+      if (!("BarcodeDetector" in window)) {
+        showToast("当前系统 WebView 不支持扫码，请用系统相机扫码后点粘贴");
+        return;
+      }
+      try {
+        $("scanHint").textContent = "正在启动后置摄像头...";
+        $("scanOverlay").classList.add("open");
+        scanStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" } },
+          audio: false
+        });
+        const video = $("scanVideo");
+        video.srcObject = scanStream;
+        await video.play();
+        $("scanHint").textContent = "对准电脑网页顶部的「手机扫码控」二维码";
+        const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+        scanActive = true;
+        const loop = async () => {
+          if (!scanActive) return;
+          try {
+            if (video.readyState >= 2) {
+              const codes = await detector.detect(video);
+              if (codes && codes.length > 0 && codes[0].rawValue) {
+                handleScannedText(codes[0].rawValue);
+                return;
+              }
+            }
+          } catch {}
+          if (scanActive) requestAnimationFrame(loop);
+        };
+        requestAnimationFrame(loop);
+      } catch (err) {
+        stopScanner();
+        showToast("无法打开摄像头，请检查相机权限");
+      }
+    }
+
+    $("btnStartScan").onclick = startScanner;
+    $("btnCloseScan").onclick = stopScanner;
+    $("btnCloseAdbHint").onclick = () => $("adbHintModal").classList.remove("open");
+    $("btnOpenDevSettings").onclick = () => {
+      $("adbHintModal").classList.remove("open");
+      if (bridge && typeof bridge.openDevSettings === "function") bridge.openDevSettings();
+    };
 
     renderDevices();
     probeAllDevices();
