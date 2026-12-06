@@ -121,16 +121,21 @@ async function startPublicTunnel() {
     publicTunnel.child = child;
     let lastErrLine = "";
 
+    let discoveredUrl = "";
     const onOutput = (chunk) => {
       const text = chunk.toString("utf8");
       for (const ln of text.split(/\r?\n/)) {
         if (/ERR|WRN|failed|error/i.test(ln)) lastErrLine = ln.trim().slice(0, 140);
       }
       const m = text.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i);
-      if (m && publicTunnel.status !== "running") {
-        publicTunnel.publicUrl = m[0];
+      if (m && !discoveredUrl) {
+        discoveredUrl = m[0];
+        publicTunnel.message = "已分配加密域名，正在等待边缘节点注册就绪...";
+      }
+      if (discoveredUrl && /Registered tunnel connection/i.test(text) && publicTunnel.status !== "running") {
+        publicTunnel.publicUrl = discoveredUrl;
         const tk = getEffectiveToken();
-        publicTunnel.shareUrl = tk ? `${m[0]}/?ar_token=${encodeURIComponent(tk)}` : `${m[0]}/`;
+        publicTunnel.shareUrl = tk ? `${discoveredUrl}/?ar_token=${encodeURIComponent(tk)}` : `${discoveredUrl}/`;
         try {
           publicTunnel.svg = renderQrSvg(publicTunnel.shareUrl, { margin: 4, moduleSize: 5 });
         } catch {
