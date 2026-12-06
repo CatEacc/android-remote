@@ -1,0 +1,54 @@
+name: Build Windows Zero-Install Bundle
+
+on:
+  push:
+    paths:
+      - "server/**"
+      - "web/**"
+      - "relay/**"
+      - "scripts/start-win.bat"
+      - ".github/workflows/build-win-bundle.yml"
+  workflow_dispatch:
+
+jobs:
+  build-win-zip:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Assemble android-remote-win-x64.zip (Node + ADB + DEX + One-Click BAT)
+        run: |
+          set -euo pipefail
+          NODE_VER="v22.14.0"
+          WORK="build/android-remote-win-x64"
+          mkdir -p "$WORK/bin" build/tmp build/out
+
+          # 1. Copy app files
+          cp -r server web relay docs package.json README.md LICENSE "$WORK/"
+          cp scripts/start-win.bat "$WORK/双击启动_AR远控.bat"
+
+          # 2. Download portable Windows x64 node.exe
+          curl -fsSL "https://nodejs.org/dist/${NODE_VER}/node-${NODE_VER}-win-x64.zip" -o build/tmp/node.zip
+          unzip -q -j build/tmp/node.zip "node-${NODE_VER}-win-x64/node.exe" -d "$WORK/bin"
+
+          # 3. Download official Google Windows platform-tools (adb.exe + DLLs)
+          curl -fsSL "https://dl.google.com/android/repository/platform-tools-latest-windows.zip" -o build/tmp/adb.zip
+          unzip -q -j build/tmp/adb.zip \
+            "platform-tools/adb.exe" \
+            "platform-tools/AdbWinApi.dll" \
+            "platform-tools/AdbWinUsbApi.dll" \
+            -d "$WORK/bin"
+
+          # 4. Bundle compiled android-remote-agent.dex from latest Release
+          curl -fsSL "https://github.com/CatEacc/android-remote/releases/latest/download/android-remote-agent.dex" \
+            -o "$WORK/bin/android-remote-agent.dex"
+
+          (cd build && zip -qr "out/android-remote-win-x64.zip" "android-remote-win-x64")
+          ls -lh build/out/android-remote-win-x64.zip
+
+      - name: Upload Windows portable bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-remote-win-x64
+          path: build/out/android-remote-win-x64.zip
