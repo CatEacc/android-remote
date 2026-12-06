@@ -1,4 +1,9 @@
 #!/usr/bin/env node
+// ==============================================================================
+// 猫e/acc (CatEacc) · AR远控 (android-remote) Windows 交互式启动器
+// GitHub:  https://github.com/CatEacc/android-remote
+// Channel: https://t.me/CatCryptoMaster
+// ==============================================================================
 import net from "node:net";
 import readline from "node:readline";
 import path from "node:path";
@@ -53,8 +58,9 @@ async function choosePort() {
   const defaultPort = await pickRandomFreePort();
   console.log("");
   console.log("==================================================");
-  console.log("  AR远控 (android-remote) 绿色免安装版");
-  console.log("  零依赖 · 60 FPS 硬件投屏 · 扫码直连 · AI MCP");
+  console.log("  猫e/acc (CatEacc) · AR远控 (android-remote)");
+  console.log("  GitHub:  https://github.com/CatEacc/android-remote");
+  console.log("  Channel: https://t.me/CatCryptoMaster");
   console.log("==================================================");
   console.log("");
   console.log(`  默认随机端口: ${defaultPort} (已检测空闲可用)`);

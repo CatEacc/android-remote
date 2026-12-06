@@ -1,3 +1,4 @@
+# CatEacc/android-remote | https://github.com/CatEacc/android-remote | Channel: https://t.me/CatCryptoMaster
 # android-remote Helper — Download official Google Android Platform Tools (adb.exe) into ./bin
 $ErrorActionPreference = "Stop"
 
