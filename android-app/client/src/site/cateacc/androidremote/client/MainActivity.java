@@ -106,7 +106,7 @@ public final class MainActivity extends Activity {
         sub.setPadding(0, 0, 0, dp(20));
         box.addView(sub);
 
-        etUrl = makeInput("例如 https://remote.example.com 或 http://192.168.1.13:8787", sp.getString("server_url", ""), false);
+        etUrl = makeInput("例如 https://remote.example.com 或 http://192.168.1.5:8787", sp.getString("server_url", ""), false);
         box.addView(etUrl, lpMatchWrap(0, 0, 0, dp(12)));
 
         etToken = makeInput("RELAY_TOKEN 密钥（局域网未设密码可留空）", sp.getString("relay_token", ""), true);
