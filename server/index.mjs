@@ -26,13 +26,53 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "..");
 const BIN_DIR = path.join(ROOT_DIR, "bin");
 const WEB_DIR = path.resolve(__dirname, "..", "web");
+const CONFIG_PATH = path.join(ROOT_DIR, "ar-config.json");
 const PORT = Number(parseCliArg("--port") || parseCliArg("-p") || process.env.PORT || 8787);
 const HOST = parseCliArg("--host") || process.env.HOST || "127.0.0.1";
 const AUTH_TOKEN = (process.env.ANDROID_REMOTE_TOKEN || "").trim();
 
-// ================= Built-in One-Click Cloudflare Quick Tunnel (Zero-Firewall) =================
+function loadArConfig() {
+  try {
+    if (fs.existsSync(CONFIG_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8"));
+      if (parsed && typeof parsed === "object") return parsed;
+    }
+  } catch {}
+  return {};
+}
+
+function saveArConfig(patch) {
+  const cur = loadArConfig();
+  const next = { ...cur, ...patch };
+  for (const k of Object.keys(next)) {
+    if (next[k] === undefined) delete next[k];
+  }
+  fs.writeFileSync(CONFIG_PATH, JSON.stringify(next, null, 2), "utf8");
+  return next;
+}
+
+function normalizeTunnelUrl(raw) {
+  let u = String(raw || "").trim();
+  if (!u) return "";
+  if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+  return u.replace(/\/+$/, "");
+}
+
+function ensurePersistentAuthToken() {
+  if (AUTH_TOKEN) return AUTH_TOKEN;
+  const cfg = loadArConfig();
+  if (cfg.authToken && typeof cfg.authToken === "string" && cfg.authToken.length >= 8) {
+    return cfg.authToken;
+  }
+  const token = crypto.randomBytes(12).toString("base64url");
+  saveArConfig({ authToken: token });
+  return token;
+}
+
+// ================= Built-in Cloudflare Tunnel (BYO Permanent Named Tunnel + Free Quick Tunnel) =================
 const publicTunnel = {
   status: "idle", // idle | downloading | starting | running | error
+  mode: "quick", // permanent | quick
   message: "未开启",
   publicUrl: "",
   shareUrl: "",
@@ -42,13 +82,20 @@ const publicTunnel = {
 };
 
 function getEffectiveToken() {
-  return AUTH_TOKEN || publicTunnel.token || "";
+  if (AUTH_TOKEN) return AUTH_TOKEN;
+  const cfg = loadArConfig();
+  if (cfg.authToken) return cfg.authToken;
+  return publicTunnel.token || "";
 }
 
 function isLocalLoopback(req) {
   if (req.headers["cf-connecting-ip"] || req.headers["x-forwarded-for"]) return false;
   const addr = req.socket?.remoteAddress || "";
   return addr === "127.0.0.1" || addr === "::1" || addr === "::ffff:127.0.0.1";
+}
+
+function isPublicProxyRequest(req) {
+  return Boolean(req.headers["cf-connecting-ip"] || req.headers["x-forwarded-for"]);
 }
 
 function getCloudflaredBinaryPath() {
@@ -96,54 +143,71 @@ function stopPublicTunnel() {
   publicTunnel.token = "";
 }
 
+function refreshRunningTunnelShareUrl() {
+  if (publicTunnel.status !== "running" || !publicTunnel.publicUrl) return;
+  const tk = getEffectiveToken();
+  publicTunnel.shareUrl = tk ? `${publicTunnel.publicUrl}/?ar_token=${encodeURIComponent(tk)}` : `${publicTunnel.publicUrl}/`;
+  try {
+    publicTunnel.svg = renderQrSvg(publicTunnel.shareUrl, { margin: 4, moduleSize: 5 });
+  } catch {
+    publicTunnel.svg = "";
+  }
+}
+
 async function startPublicTunnel() {
   if (publicTunnel.status === "running" || publicTunnel.status === "starting" || publicTunnel.status === "downloading") {
     return;
   }
+  const cfg = loadArConfig();
+  const permToken = String(cfg.tunnelToken || "").trim();
+  const permUrl = normalizeTunnelUrl(cfg.tunnelUrl || "");
+  const isPermanent = Boolean(permToken && permUrl);
+
+  publicTunnel.mode = isPermanent ? "permanent" : "quick";
   publicTunnel.status = "starting";
-  publicTunnel.message = "正在准备 Cloudflare 加密出站隧道...";
+  publicTunnel.message = isPermanent
+    ? "正在连接永久固定域名隧道..."
+    : "正在准备 Cloudflare 临时加密隧道...";
   publicTunnel.publicUrl = "";
   publicTunnel.shareUrl = "";
   publicTunnel.svg = "";
-  if (!AUTH_TOKEN) {
-    publicTunnel.token = crypto.randomBytes(9).toString("base64url");
-  }
+  publicTunnel.token = ensurePersistentAuthToken();
 
   try {
     const bin = await ensureCloudflaredBinary();
     publicTunnel.status = "starting";
-    publicTunnel.message = "正在连接 Cloudflare 边缘节点（纯出站免防火墙）...";
+    publicTunnel.message = isPermanent
+      ? `正在挂载永久域名 (${permUrl.replace(/^https?:\/\//i, "")})...`
+      : "正在连接 Cloudflare 边缘节点（纯出站免防火墙）...";
 
-    const child = spawn(
-      bin,
-      ["tunnel", "--url", `http://127.0.0.1:${PORT}`, "--no-autoupdate", "--protocol", "http2", "--metrics", "127.0.0.1:0"],
-      { stdio: ["ignore", "pipe", "pipe"], windowsHide: true }
-    );
+    const args = isPermanent
+      ? ["tunnel", "run", "--no-autoupdate", "--protocol", "http2", "--metrics", "127.0.0.1:0"]
+      : ["tunnel", "--url", `http://127.0.0.1:${PORT}`, "--no-autoupdate", "--protocol", "http2", "--metrics", "127.0.0.1:0"];
+    const childEnv = isPermanent ? { ...process.env, TUNNEL_TOKEN: permToken } : process.env;
+    const child = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true, env: childEnv });
     publicTunnel.child = child;
     let lastErrLine = "";
 
-    let discoveredUrl = "";
+    let discoveredUrl = isPermanent ? permUrl : "";
     const onOutput = (chunk) => {
       const text = chunk.toString("utf8");
       for (const ln of text.split(/\r?\n/)) {
         if (/ERR|WRN|failed|error/i.test(ln)) lastErrLine = ln.trim().slice(0, 140);
       }
-      const m = text.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i);
-      if (m && !discoveredUrl) {
-        discoveredUrl = m[0];
-        publicTunnel.message = "已分配加密域名，正在等待边缘节点注册就绪...";
+      if (!isPermanent) {
+        const m = text.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i);
+        if (m && !discoveredUrl) {
+          discoveredUrl = m[0];
+          publicTunnel.message = "已分配临时域名，正在等待边缘节点注册就绪...";
+        }
       }
       if (discoveredUrl && /Registered tunnel connection/i.test(text) && publicTunnel.status !== "running") {
         publicTunnel.publicUrl = discoveredUrl;
-        const tk = getEffectiveToken();
-        publicTunnel.shareUrl = tk ? `${discoveredUrl}/?ar_token=${encodeURIComponent(tk)}` : `${discoveredUrl}/`;
-        try {
-          publicTunnel.svg = renderQrSvg(publicTunnel.shareUrl, { margin: 4, moduleSize: 5 });
-        } catch {
-          publicTunnel.svg = "";
-        }
         publicTunnel.status = "running";
-        publicTunnel.message = "公网加密直连已就绪（无视防火墙 / 5G 也可扫码）";
+        refreshRunningTunnelShareUrl();
+        publicTunnel.message = isPermanent
+          ? "永久固定域名已在线（重启自动重连 · 无需重扫）"
+          : "临时公网已就绪（重启后会更换地址，可点下方配置永久域名）";
       }
     };
     child.stdout.on("data", onOutput);
@@ -486,6 +550,8 @@ function checkAuth(req) {
   const activeToken = getEffectiveToken();
   if (!activeToken) return true;
   if (!AUTH_TOKEN && isLocalLoopback(req)) return true;
+  // Direct LAN / Tailscale requests remain accessible unless env ANDROID_REMOTE_TOKEN is explicitly enforced
+  if (!AUTH_TOKEN && !isPublicProxyRequest(req)) return true;
   const auth = req.headers.authorization || "";
   if (auth === `Bearer ${activeToken}`) return true;
   const cookies = parseCookies(req);
@@ -496,24 +562,36 @@ function checkAuth(req) {
 function getShareUrls() {
   const ifaces = os.networkInterfaces();
   const urls = [];
-  for (const list of Object.values(ifaces)) {
+  const activeToken = getEffectiveToken();
+  const tokenQs = activeToken ? `/?ar_token=${encodeURIComponent(activeToken)}` : "/";
+  for (const [ifaceName, list] of Object.entries(ifaces)) {
     for (const info of list || []) {
       if (info.family !== "IPv4" || info.internal) continue;
       const ip = info.address;
-      const isTailscale = ip.startsWith("100.");
+      const isTailscale = ip.startsWith("100.") || /tailscale/i.test(ifaceName);
+      const isZeroTier = /zerotier|zt/i.test(ifaceName);
+      const isWireGuard = /wireguard|^wg/i.test(ifaceName);
       const isLan = ip.startsWith("192.168.") || ip.startsWith("10.") || /^172\.(1[6-9]|2\d|3[01])\./.test(ip);
-      if (!isTailscale && !isLan) continue;
-      const tokenQs = AUTH_TOKEN ? `/?ar_token=${encodeURIComponent(AUTH_TOKEN)}` : "/";
+      if (!isTailscale && !isZeroTier && !isWireGuard && !isLan) continue;
+      const label = isTailscale
+        ? "Tailscale 永久直连"
+        : isZeroTier
+          ? "ZeroTier 永久直连"
+          : isWireGuard
+            ? "WireGuard 直连"
+            : "局域网直连";
       urls.push({
-        label: isTailscale ? "Tailscale P2P" : "局域网直连",
+        label,
+        iface: ifaceName,
         ip,
+        permanent: isTailscale || isZeroTier || isWireGuard,
         url: `http://${ip}:${PORT}${tokenQs}`,
       });
     }
   }
-  // Prefer Tailscale first, then 192.168.x.x
+  // Prefer Tailscale / ZeroTier / WireGuard permanent P2P first, then 192.168.x.x
   urls.sort((a, b) => {
-    const score = (u) => (u.ip.startsWith("100.") ? 0 : u.ip.startsWith("192.168.") ? 1 : 2);
+    const score = (u) => (u.permanent ? 0 : u.ip.startsWith("192.168.") ? 1 : 2);
     return score(a) - score(b);
   });
   return urls;
@@ -604,11 +682,17 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    // 3c. One-click Cloudflare Quick Tunnel (bypasses all firewalls & AP isolation)
+    // 3c. Cloudflare Tunnel (BYO Permanent Named Tunnel + Free Quick Tunnel)
     if (req.method === "GET" && pathname === "/api/tunnel/status") {
+      const cfg = loadArConfig();
+      const permanentConfigured = Boolean(cfg.tunnelToken && cfg.tunnelUrl);
       return sendJson(res, 200, {
         ok: true,
         status: publicTunnel.status,
+        mode: publicTunnel.mode,
+        permanentConfigured,
+        configuredUrl: cfg.tunnelUrl || "",
+        autoStartTunnel: cfg.autoStartTunnel !== false,
         message: publicTunnel.message,
         publicUrl: publicTunnel.publicUrl,
         shareUrl: publicTunnel.shareUrl,
@@ -617,11 +701,57 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "POST" && pathname === "/api/tunnel/start") {
       startPublicTunnel();
-      return sendJson(res, 200, { ok: true, status: publicTunnel.status, message: publicTunnel.message });
+      return sendJson(res, 200, { ok: true, status: publicTunnel.status, mode: publicTunnel.mode, message: publicTunnel.message });
     }
     if (req.method === "POST" && pathname === "/api/tunnel/stop") {
       stopPublicTunnel();
       return sendJson(res, 200, { ok: true, status: "idle", message: "已关闭" });
+    }
+
+    // 3d. Local-only Permanent Tunnel & Persistent Auth Token Configuration (BYO)
+    if (req.method === "GET" && pathname === "/api/config/tunnel") {
+      if (!isLocalLoopback(req)) return sendJson(res, 403, { ok: false, error: "仅允许在本机桌面端修改永久隧道配置" });
+      const cfg = loadArConfig();
+      return sendJson(res, 200, {
+        ok: true,
+        port: PORT,
+        configured: Boolean(cfg.tunnelToken && cfg.tunnelUrl),
+        tunnelUrl: cfg.tunnelUrl || "",
+        hasTunnelToken: Boolean(cfg.tunnelToken),
+        autoStartTunnel: cfg.autoStartTunnel !== false,
+        authToken: AUTH_TOKEN ? "(环境变量锁定)" : (cfg.authToken || ""),
+      });
+    }
+    if (req.method === "POST" && pathname === "/api/config/tunnel") {
+      if (!isLocalLoopback(req)) return sendJson(res, 403, { ok: false, error: "仅允许在本机桌面端修改永久隧道配置" });
+      const body = await readJsonBody(req);
+      if (body.clear) {
+        stopPublicTunnel();
+        saveArConfig({ tunnelToken: undefined, tunnelUrl: undefined });
+        return sendJson(res, 200, { ok: true, message: "已清除永久域名配置，恢复默认临时隧道模式" });
+      }
+      if (body.regenerateAuthToken) {
+        if (AUTH_TOKEN) return sendJson(res, 400, { ok: false, error: "当前由环境变量 ANDROID_REMOTE_TOKEN 锁定，无法重置" });
+        const newTk = crypto.randomBytes(12).toString("base64url");
+        saveArConfig({ authToken: newTk });
+        publicTunnel.token = newTk;
+        refreshRunningTunnelShareUrl();
+        return sendJson(res, 200, { ok: true, authToken: newTk, message: "已生成新的固定访问密钥，旧设备需重新扫码" });
+      }
+      const cur = loadArConfig();
+      const nextUrl = normalizeTunnelUrl(body.tunnelUrl !== undefined ? body.tunnelUrl : cur.tunnelUrl);
+      const nextToken = body.tunnelToken && String(body.tunnelToken).trim()
+        ? String(body.tunnelToken).trim()
+        : String(cur.tunnelToken || "").trim();
+      const nextAutoStart = body.autoStartTunnel !== undefined ? Boolean(body.autoStartTunnel) : (cur.autoStartTunnel !== false);
+      if (!nextUrl || !nextToken) {
+        return sendJson(res, 400, { ok: false, error: "请填写完整的固定域名与 Cloudflare Tunnel Token" });
+      }
+      const tk = ensurePersistentAuthToken();
+      saveArConfig({ tunnelUrl: nextUrl, tunnelToken: nextToken, autoStartTunnel: nextAutoStart, authToken: tk });
+      stopPublicTunnel();
+      startPublicTunnel();
+      return sendJson(res, 200, { ok: true, tunnelUrl: nextUrl, autoStartTunnel: nextAutoStart, message: "永久域名已保存，正在自动连接..." });
     }
 
     // 4. Device list (Android devices + Windows Desktop host on win32)
@@ -956,4 +1086,9 @@ server.listen(PORT, HOST, () => {
   setTimeout(() => winDesktop.warmupDesktopHelper(), 500);
   setTimeout(autoReconnectPairedWireless, 1500);
   setInterval(autoReconnectPairedWireless, 12000).unref();
+  const cfg = loadArConfig();
+  if (cfg.tunnelToken && cfg.tunnelUrl && cfg.autoStartTunnel !== false) {
+    console.log(`Auto-starting permanent Cloudflare Tunnel: ${cfg.tunnelUrl}`);
+    setTimeout(() => startPublicTunnel(), 1200);
+  }
 });
