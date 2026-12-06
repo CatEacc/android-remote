@@ -34,6 +34,8 @@ public static class WinDeskHelper {
     const uint MOUSEEVENTF_LEFTUP = 0x0004;
     const uint MOUSEEVENTF_RIGHTDOWN = 0x0008;
     const uint MOUSEEVENTF_RIGHTUP = 0x0010;
+    const uint MOUSEEVENTF_MIDDLEDOWN = 0x0020;
+    const uint MOUSEEVENTF_MIDDLEUP = 0x0040;
     const uint MOUSEEVENTF_WHEEL = 0x0800;
     const uint KEYEVENTF_KEYUP = 0x0002;
 
@@ -99,10 +101,14 @@ public static class WinDeskHelper {
         }
     }
 
-    public static void Click(int x, int y, bool right, bool dbl) {
+    public static void Click(int x, int y, bool right, bool dbl, bool middle) {
         SetCursorPos(x, y);
         Thread.Sleep(10);
-        if (right) {
+        if (middle) {
+            mouse_event(MOUSEEVENTF_MIDDLEDOWN, 0, 0, 0, UIntPtr.Zero);
+            Thread.Sleep(15);
+            mouse_event(MOUSEEVENTF_MIDDLEUP, 0, 0, 0, UIntPtr.Zero);
+        } else if (right) {
             mouse_event(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, UIntPtr.Zero);
             Thread.Sleep(15);
             mouse_event(MOUSEEVENTF_RIGHTUP, 0, 0, 0, UIntPtr.Zero);
@@ -197,13 +203,31 @@ public static class WinDeskHelper {
 
     public static void TypeText(string text) {
         if (string.IsNullOrEmpty(text)) return;
+        SetClipboardText(text);
+        PressCombo(new byte[] { 0x11, 0x56 }); // Ctrl+V
+    }
+
+    public static void SetClipboardText(string text) {
+        if (text == null) text = "";
         var t = new Thread(() => {
             try { Clipboard.SetText(text); } catch {}
         });
         t.SetApartmentState(ApartmentState.STA);
         t.Start();
         t.Join(500);
-        PressCombo(new byte[] { 0x11, 0x56 }); // Ctrl+V
+    }
+
+    public static string GetClipboardText() {
+        string result = "";
+        var t = new Thread(() => {
+            try {
+                if (Clipboard.ContainsText()) result = Clipboard.GetText() ?? "";
+            } catch {}
+        });
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        t.Join(500);
+        return result;
     }
 }
 "@
@@ -223,7 +247,7 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
             [Console]::Out.WriteLine("FRAME " + $b64)
             [Console]::Out.Flush()
         } elseif ($cmd -eq "CLICK") {
-            [WinDeskHelper]::Click([int]$parts[1], [int]$parts[2], ($parts[3] -eq "1"), ($parts[4] -eq "1"))
+            [WinDeskHelper]::Click([int]$parts[1], [int]$parts[2], ($parts[3] -eq "1"), ($parts[4] -eq "1"), ($parts.Length -gt 5 -and $parts[5] -eq "1"))
             [Console]::Out.WriteLine("OK")
             [Console]::Out.Flush()
         } elseif ($cmd -eq "DRAG") {
@@ -267,6 +291,16 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
             [WinDeskHelper]::TypeText($raw)
             [Console]::Out.WriteLine("OK")
             [Console]::Out.Flush()
+        } elseif ($cmd -eq "CLIPSET") {
+            $raw = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($parts[1]))
+            [WinDeskHelper]::SetClipboardText($raw)
+            [Console]::Out.WriteLine("OK")
+            [Console]::Out.Flush()
+        } elseif ($cmd -eq "CLIPGET") {
+            $txt = [WinDeskHelper]::GetClipboardText()
+            $b64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($txt))
+            [Console]::Out.WriteLine("CLIP " + $b64)
+            [Console]::Out.Flush()
         }
     } catch {
         [Console]::Out.WriteLine("ERR " + $_.Exception.Message)
@@ -291,6 +325,8 @@ export function getWindowsDesktopDevice() {
     id: "win-desktop",
     name: `${os.hostname()} (Windows 电脑)`,
     transport: "win-desktop",
+    platform: "win32",
+    osLabel: "Windows",
     state: "online",
     width: screenWidth,
     height: screenHeight,
@@ -303,8 +339,9 @@ export function getWindowsDesktopDevice() {
 function ensureHelper() {
   if (readyPromise && helperProc && !helperProc.killed) return readyPromise;
   readyPromise = new Promise((resolve, reject) => {
-    const encoded = Buffer.from(HELPER_PS, "utf16le").toString("base64");
-    const proc = spawn("powershell", ["-NoProfile", "-STA", "-EncodedCommand", encoded], {
+    const helperPath = path.join(os.tmpdir(), `ar-win-desk-helper-${process.pid}.ps1`);
+    fs.writeFileSync(helperPath, HELPER_PS, "utf8");
+    const proc = spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-STA", "-File", helperPath], {
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
     });
@@ -364,8 +401,8 @@ export async function captureDesktopJpeg(maxWidth = 1280, quality = 62) {
   return Buffer.from(resp.slice(6), "base64");
 }
 
-export async function desktopClick(x, y, { right = false, dbl = false } = {}) {
-  await sendCommand(`CLICK ${Math.round(x)} ${Math.round(y)} ${right ? 1 : 0} ${dbl ? 1 : 0}`);
+export async function desktopClick(x, y, { right = false, dbl = false, middle = false } = {}) {
+  await sendCommand(`CLICK ${Math.round(x)} ${Math.round(y)} ${right ? 1 : 0} ${dbl ? 1 : 0} ${middle ? 1 : 0}`);
 }
 
 export async function desktopMove(x, y) {
@@ -428,6 +465,17 @@ export async function desktopKey(name) {
 export async function desktopTypeText(text) {
   const b64 = Buffer.from(String(text || ""), "utf8").toString("base64");
   await sendCommand(`TEXT ${b64}`);
+}
+
+export async function desktopClipboardGet() {
+  const resp = await sendCommand("CLIPGET");
+  if (!resp.startsWith("CLIP ")) return "";
+  return Buffer.from(resp.slice(5), "base64").toString("utf8");
+}
+
+export async function desktopClipboardSet(text) {
+  const b64 = Buffer.from(String(text || ""), "utf8").toString("base64");
+  await sendCommand(`CLIPSET ${b64}`);
 }
 
 export function warmupDesktopHelper() {
@@ -563,6 +611,7 @@ export function shutdownDesktopHelper() {
     helperProc = null;
     readyPromise = null;
   }
+  try { fs.unlinkSync(path.join(os.tmpdir(), `ar-win-desk-helper-${process.pid}.ps1`)); } catch {}
 }
 
 process.on("exit", shutdownDesktopHelper);

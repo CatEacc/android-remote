@@ -1,0 +1,115 @@
+// CatEacc/android-remote | https://github.com/CatEacc/android-remote | Channel: https://t.me/CatCryptoMaster
+/**
+ * Unified Cross-Platform Desktop Remote Engine (Windows / Linux Ubuntu-Debian / macOS).
+ */
+import * as winDesktop from "./win-desktop.mjs";
+import * as linuxDesktop from "./linux-desktop.mjs";
+import * as macDesktop from "./mac-desktop.mjs";
+
+function backend() {
+  if (process.platform === "win32") return winDesktop;
+  if (process.platform === "darwin") return macDesktop;
+  if (process.platform === "linux") return linuxDesktop;
+  return null;
+}
+
+export function isDesktopSupported() {
+  if (process.platform === "win32") return winDesktop.isWindowsDesktopSupported();
+  if (process.platform === "darwin") return macDesktop.isMacDesktopSupported();
+  if (process.platform === "linux") return linuxDesktop.isLinuxDesktopSupported();
+  return false;
+}
+
+export function getDesktopDevice() {
+  if (process.platform === "win32") return winDesktop.getWindowsDesktopDevice();
+  if (process.platform === "darwin") return macDesktop.getMacDesktopDevice();
+  if (process.platform === "linux") return linuxDesktop.getLinuxDesktopDevice();
+  return null;
+}
+
+export function spawnDesktopH264(opts) {
+  const b = backend();
+  return b ? b.spawnDesktopH264(opts) : null;
+}
+
+export function captureDesktopJpeg(maxWidth, quality) {
+  const b = backend();
+  if (!b) throw new Error("Unsupported desktop platform");
+  return b.captureDesktopJpeg(maxWidth, quality);
+}
+
+export function desktopClick(x, y, opts) {
+  const b = backend();
+  if (!b) throw new Error("Unsupported desktop platform");
+  return b.desktopClick(x, y, opts);
+}
+
+export function desktopMove(x, y) {
+  const b = backend();
+  if (!b) throw new Error("Unsupported desktop platform");
+  return b.desktopMove(x, y);
+}
+
+export function desktopDrag(x1, y1, x2, y2) {
+  const b = backend();
+  if (!b) throw new Error("Unsupported desktop platform");
+  return b.desktopDrag(x1, y1, x2, y2);
+}
+
+export function desktopScroll(x, y, delta) {
+  const b = backend();
+  if (!b) throw new Error("Unsupported desktop platform");
+  return b.desktopScroll(x, y, delta);
+}
+
+export function desktopCombo(keys) {
+  const b = backend();
+  if (!b) throw new Error("Unsupported desktop platform");
+  return b.desktopCombo(keys);
+}
+
+export function desktopKey(name) {
+  const b = backend();
+  if (!b) throw new Error("Unsupported desktop platform");
+  return b.desktopKey(name);
+}
+
+export function desktopTypeText(text) {
+  const b = backend();
+  if (!b) throw new Error("Unsupported desktop platform");
+  return b.desktopTypeText(text);
+}
+
+export function desktopClipboardGet() {
+  const b = backend();
+  if (!b || !b.desktopClipboardGet) return Promise.resolve("");
+  return b.desktopClipboardGet();
+}
+
+export function desktopClipboardSet(text) {
+  const b = backend();
+  if (!b || !b.desktopClipboardSet) return Promise.resolve();
+  return b.desktopClipboardSet(text);
+}
+
+export function desktopSetMute(mute) {
+  const b = backend();
+  if (!b) return Promise.resolve();
+  return b.desktopSetMute(mute);
+}
+
+export function desktopPower(action) {
+  const b = backend();
+  if (!b) return Promise.resolve();
+  return b.desktopPower(action);
+}
+
+export function warmupDesktopHelper() {
+  const b = backend();
+  if (b && b.warmupDesktopHelper) b.warmupDesktopHelper();
+}
+
+export function shutdownDesktopHelper() {
+  const b = backend();
+  if (b && b.shutdownDesktopHelper) b.shutdownDesktopHelper();
+}

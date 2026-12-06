@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import * as adb from "./adb.mjs";
 import { handleMcpRpc } from "./mcp.mjs";
 import { renderQrSvg } from "./qr.mjs";
-import * as winDesktop from "./win-desktop.mjs";
+import * as desktop from "./desktop.mjs";
 
 function parseCliArg(flag) {
   const idx = process.argv.indexOf(flag);
@@ -655,7 +655,9 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         name: "android-remote",
         hostname: os.hostname(),
-        version: "1.0.0",
+        platform: process.platform,
+        desktopSupported: desktop.isDesktopSupported(),
+        version: "1.1.0",
         adb: adbInfo,
         deviceCount: devices.length,
         mcpEndpoint: `http://${HOST}:${PORT}/mcp`,
@@ -754,25 +756,31 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, tunnelUrl: nextUrl, autoStartTunnel: nextAutoStart, message: "永久域名已保存，正在自动连接..." });
     }
 
-    // 4. Device list (Android devices + Windows Desktop host on win32)
+    // 4. Device list (Android devices + Desktop host on Windows/Linux/macOS)
     if (req.method === "GET" && pathname === "/api/devices") {
       const devices = await controller.listDevices();
       const list = [...devices];
-      if (winDesktop.isWindowsDesktopSupported()) {
-        list.push(winDesktop.getWindowsDesktopDevice());
+      if (desktop.isDesktopSupported()) {
+        list.push(desktop.getDesktopDevice());
       }
       return sendJson(res, 200, { ok: true, devices: list });
     }
 
-    // 4b. Windows Desktop remote screen & input endpoints (phone -> PC control)
+    // 4b. Cross-Platform Desktop remote screen & input endpoints (Win/Linux/macOS host)
     if (req.method === "GET" && pathname === "/api/desktop/h264") {
-      if (!winDesktop.isWindowsDesktopSupported()) return sendJson(res, 400, { ok: false, error: "Windows only" });
+      if (!desktop.isDesktopSupported()) return sendJson(res, 400, { ok: false, error: "Desktop remote not available on this host" });
       const w = Math.min(1920, Math.max(640, Number(url.searchParams.get("w") || 1600)));
       const fps = Math.min(60, Math.max(15, Number(url.searchParams.get("fps") || 60)));
       const bitrate = Math.min(16_000_000, Math.max(1_000_000, Number(url.searchParams.get("bitrate") || 5_000_000)));
-      const stream = winDesktop.spawnDesktopH264({ maxWidth: w, fps, bitrate });
+      const stream = desktop.spawnDesktopH264({ maxWidth: w, fps, bitrate });
       if (!stream) {
-        return sendJson(res, 503, { ok: false, error: "ffmpeg_downloading", message: "正在后台下载官方 ffmpeg 组件以开启 60FPS H.264 硬编..." });
+        const msg =
+          process.platform === "win32"
+            ? "正在后台下载官方 ffmpeg 组件以开启 60FPS H.264 硬编..."
+            : process.platform === "darwin"
+            ? "未检测到 ffmpeg，请先运行: brew install ffmpeg"
+            : "未检测到 ffmpeg，请先运行: sudo apt install -y ffmpeg xdotool xclip";
+        return sendJson(res, 503, { ok: false, error: "ffmpeg_downloading", message: msg });
       }
       res.writeHead(200, {
         "Content-Type": "application/octet-stream",
@@ -788,16 +796,16 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (req.method === "GET" && pathname === "/api/desktop/frame") {
-      if (!winDesktop.isWindowsDesktopSupported()) return sendJson(res, 400, { ok: false, error: "Windows only" });
+      if (!desktop.isDesktopSupported()) return sendJson(res, 400, { ok: false, error: "Desktop remote not available on this host" });
       const w = Math.min(1920, Math.max(480, Number(url.searchParams.get("w") || 1280)));
       const q = Math.min(90, Math.max(30, Number(url.searchParams.get("q") || 62)));
-      const jpg = await winDesktop.captureDesktopJpeg(w, q);
+      const jpg = await desktop.captureDesktopJpeg(w, q);
       res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "no-store" });
       res.end(jpg);
       return;
     }
     if (req.method === "GET" && pathname === "/api/desktop/stream") {
-      if (!winDesktop.isWindowsDesktopSupported()) return sendJson(res, 400, { ok: false, error: "Windows only" });
+      if (!desktop.isDesktopSupported()) return sendJson(res, 400, { ok: false, error: "Desktop remote not available on this host" });
       const w = Math.min(1920, Math.max(480, Number(url.searchParams.get("w") || 960)));
       const q = Math.min(85, Math.max(25, Number(url.searchParams.get("q") || 45)));
       res.writeHead(200, {
@@ -813,7 +821,7 @@ const server = http.createServer(async (req, res) => {
         while (!closed) {
           const t0 = Date.now();
           try {
-            const jpg = await winDesktop.captureDesktopJpeg(w, q);
+            const jpg = await desktop.captureDesktopJpeg(w, q);
             if (closed) break;
             const header = Buffer.from(`--arframe\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpg.length}\r\n\r\n`);
             const packet = Buffer.concat([header, jpg, Buffer.from("\r\n")]);
@@ -837,48 +845,57 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (req.method === "POST" && pathname === "/api/desktop/click") {
-      const { x, y, right, dbl } = await readJsonBody(req);
-      await winDesktop.desktopClick(x, y, { right: Boolean(right), dbl: Boolean(dbl) });
+      const { x, y, right, dbl, middle } = await readJsonBody(req);
+      await desktop.desktopClick(x, y, { right: Boolean(right), dbl: Boolean(dbl), middle: Boolean(middle) });
       return sendJson(res, 200, { ok: true });
     }
     if (req.method === "POST" && pathname === "/api/desktop/move") {
       const { x, y } = await readJsonBody(req);
-      await winDesktop.desktopMove(x, y);
+      await desktop.desktopMove(x, y);
       return sendJson(res, 200, { ok: true });
     }
     if (req.method === "POST" && pathname === "/api/desktop/drag") {
       const { x1, y1, x2, y2 } = await readJsonBody(req);
-      await winDesktop.desktopDrag(x1, y1, x2, y2);
+      await desktop.desktopDrag(x1, y1, x2, y2);
       return sendJson(res, 200, { ok: true });
     }
     if (req.method === "POST" && pathname === "/api/desktop/scroll") {
       const { x, y, delta } = await readJsonBody(req);
-      await winDesktop.desktopScroll(x, y, delta);
+      await desktop.desktopScroll(x, y, delta);
       return sendJson(res, 200, { ok: true });
     }
     if (req.method === "POST" && pathname === "/api/desktop/key") {
       const { key } = await readJsonBody(req);
-      await winDesktop.desktopKey(key);
+      await desktop.desktopKey(key);
       return sendJson(res, 200, { ok: true });
     }
     if (req.method === "POST" && pathname === "/api/desktop/combo") {
       const { keys } = await readJsonBody(req);
-      await winDesktop.desktopCombo(Array.isArray(keys) ? keys : []);
+      await desktop.desktopCombo(Array.isArray(keys) ? keys : []);
       return sendJson(res, 200, { ok: true });
     }
     if (req.method === "POST" && pathname === "/api/desktop/mute") {
       const { mute } = await readJsonBody(req);
-      await winDesktop.desktopSetMute(Boolean(mute));
+      await desktop.desktopSetMute(Boolean(mute));
       return sendJson(res, 200, { ok: true, mute: Boolean(mute) });
     }
     if (req.method === "POST" && pathname === "/api/desktop/power") {
       const { action } = await readJsonBody(req);
-      await winDesktop.desktopPower(action);
+      await desktop.desktopPower(action);
       return sendJson(res, 200, { ok: true });
     }
     if (req.method === "POST" && pathname === "/api/desktop/text") {
       const { text } = await readJsonBody(req);
-      await winDesktop.desktopTypeText(text);
+      await desktop.desktopTypeText(text);
+      return sendJson(res, 200, { ok: true });
+    }
+    if (req.method === "GET" && pathname === "/api/desktop/clipboard") {
+      const text = await desktop.desktopClipboardGet();
+      return sendJson(res, 200, { ok: true, text });
+    }
+    if (req.method === "POST" && pathname === "/api/desktop/clipboard") {
+      const { text } = await readJsonBody(req);
+      await desktop.desktopClipboardSet(String(text || ""));
       return sendJson(res, 200, { ok: true });
     }
 
@@ -1173,7 +1190,7 @@ async function autoReconnectPairedWireless() {
 server.listen(PORT, HOST, () => {
   console.log(`android-remote Server listening on http://${HOST}:${PORT}`);
   console.log(`MCP Streamable HTTP endpoint: http://${HOST}:${PORT}/mcp`);
-  setTimeout(() => winDesktop.warmupDesktopHelper(), 500);
+  setTimeout(() => desktop.warmupDesktopHelper(), 500);
   setTimeout(autoReconnectPairedWireless, 1500);
   setInterval(autoReconnectPairedWireless, 12000).unref();
   const cfg = loadArConfig();
