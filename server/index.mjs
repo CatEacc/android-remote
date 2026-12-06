@@ -115,13 +115,17 @@ async function startPublicTunnel() {
 
     const child = spawn(
       bin,
-      ["tunnel", "--url", `http://127.0.0.1:${PORT}`, "--no-autoupdate", "--protocol", "http2"],
+      ["tunnel", "--url", `http://127.0.0.1:${PORT}`, "--no-autoupdate", "--protocol", "http2", "--metrics", "127.0.0.1:0"],
       { stdio: ["ignore", "pipe", "pipe"], windowsHide: true }
     );
     publicTunnel.child = child;
+    let lastErrLine = "";
 
     const onOutput = (chunk) => {
       const text = chunk.toString("utf8");
+      for (const ln of text.split(/\r?\n/)) {
+        if (/ERR|WRN|failed|error/i.test(ln)) lastErrLine = ln.trim().slice(0, 140);
+      }
       const m = text.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i);
       if (m && publicTunnel.status !== "running") {
         publicTunnel.publicUrl = m[0];
@@ -143,7 +147,7 @@ async function startPublicTunnel() {
         publicTunnel.child = null;
         if (publicTunnel.status !== "idle") {
           publicTunnel.status = "error";
-          publicTunnel.message = `隧道进程已退出 (code=${code ?? 0})`;
+          publicTunnel.message = lastErrLine || `隧道进程已退出 (code=${code ?? 0})`;
         }
       }
     });
