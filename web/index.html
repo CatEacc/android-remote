@@ -571,13 +571,13 @@
 
       <div class="phone-frame">
         <div class="onboard-card" id="onboardCard">
-          <div class="onboard-title">扫码连接你的 Android 手机</div>
-          <div class="onboard-sub">手机进入 <b>开发者选项 -&gt; 无线调试 -&gt; 使用二维码配对设备</b>，对准下方二维码扫一下即可自动连上：</div>
+          <div class="onboard-title" id="onboardTitle">扫码连接你的 Android 手机</div>
+          <div class="onboard-sub" id="onboardSub">手机进入 <b>开发者选项 -&gt; 无线调试 -&gt; 使用二维码配对设备</b>，对准下方二维码扫一下即可自动连上：</div>
           <div class="onboard-qr" id="onboardQr">生成二维码中...</div>
           <div id="onboardStatus" style="font-size:12px; color:var(--ok);">等待手机扫码...</div>
           <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
             <button id="btnOnboardRefresh" class="primary">已插 USB 线 / 刷新</button>
-            <button id="btnTryDemo">先体验模拟机</button>
+            <button id="btnOnboardShare">切换：手机扫码控</button>
           </div>
         </div>
         <img id="screenImg" alt="Android Screen" draggable="false" />
@@ -1105,17 +1105,18 @@
       }
     }
 
-    let dismissOnboardDemo = false;
+    let onboardMode = "adb";
 
     function startDeviceVideo() {
       const dev = activeDevice();
       if (!dev) return;
-      if (dev.mock && !dismissOnboardDemo) {
+      if (dev.mock) {
         stopH264Stream();
         $("screenCanvas").style.display = "none";
         $("screenImg").style.display = "none";
         $("onboardCard").classList.add("open");
-        startOnboardQr();
+        if (onboardMode === "share") showOnboardShareQr();
+        else startOnboardQr();
         return;
       }
       $("onboardCard").classList.remove("open");
@@ -1131,13 +1132,17 @@
 
     let onboardPoll = null;
     async function startOnboardQr() {
+      onboardMode = "adb";
       clearInterval(onboardPoll);
+      $("onboardTitle").textContent = "扫码连接你的 Android 手机";
+      $("onboardSub").innerHTML = "手机进入 <b>开发者选项 -&gt; 无线调试 -&gt; 使用二维码配对设备</b>，对准下方二维码扫一下即可自动连上：";
+      $("btnOnboardShare").textContent = "切换：手机扫码控";
       try {
         const res = await api("/api/adb/qr/start", { method: "POST" });
         $("onboardQr").innerHTML = res.svg;
         $("onboardStatus").textContent = "等待手机扫码...";
         onboardPoll = setInterval(async () => {
-          if (!$("onboardCard").classList.contains("open")) { clearInterval(onboardPoll); return; }
+          if (!$("onboardCard").classList.contains("open") || onboardMode !== "adb") { clearInterval(onboardPoll); return; }
           try {
             const st = await api(`/api/adb/qr/status?id=${encodeURIComponent(res.sessionId)}`);
             $("onboardStatus").textContent = st.message;
@@ -1152,11 +1157,27 @@
       }
     }
 
-    $("btnOnboardRefresh").onclick = refreshHealthAndDevices;
-    $("btnTryDemo").onclick = () => {
-      dismissOnboardDemo = true;
+    async function showOnboardShareQr() {
+      onboardMode = "share";
       clearInterval(onboardPoll);
-      startDeviceVideo();
+      $("onboardTitle").textContent = "AR远控 App 扫码控本机";
+      $("onboardSub").innerHTML = "用手机打开 <b>AR远控 App -&gt; 快速远控 -&gt; 扫一扫</b>，或系统相机扫描下方二维码即可直连：";
+      $("btnOnboardShare").textContent = "返回：无线调试配对";
+      $("onboardQr").textContent = "生成中...";
+      try {
+        const res = await api("/api/share-qr");
+        lastShareUrl = res.targetUrl || location.href;
+        $("onboardQr").innerHTML = res.svg || "URL 过长无法生成二维码";
+        $("onboardStatus").textContent = lastShareUrl;
+      } catch (e) {
+        $("onboardQr").textContent = e.message;
+      }
+    }
+
+    $("btnOnboardRefresh").onclick = refreshHealthAndDevices;
+    $("btnOnboardShare").onclick = () => {
+      if (onboardMode === "adb") showOnboardShareQr();
+      else startOnboardQr();
     };
 
     let lastShareUrl = "";
