@@ -916,7 +916,7 @@
       </section>
 
       <section class="info-card">
-        <div class="info-row"><span>应用版本</span><span>AR远控 v1.0.7</span></div>
+        <div class="info-row"><span>应用版本</span><span>AR远控 v1.0.8</span></div>
         <div class="info-row"><span>作者维护</span><span>猫e/acc (CatEacc)</span></div>
         <div class="info-row"><span>开源地址</span><span>github.com/CatEacc/android-remote</span></div>
         <div class="info-row"><span>交流频道</span><span>t.me/CatCryptoMaster</span></div>
@@ -1223,12 +1223,25 @@
       const list = loadDevices();
       if (!list.length) return;
       setTimeout(() => {
+        let changed = false;
         list.forEach((d) => {
-          if (bridge && typeof bridge.probeOnline === "function") {
+          if (bridge && typeof bridge.probeDeviceInfo === "function") {
+            try {
+              const info = JSON.parse(bridge.probeDeviceInfo(d.url, d.token || ""));
+              onlineState[d.url] = Boolean(info.online);
+              if (info.hostname && (/trycloudflare\.com|^\d+\.\d+\.\d+\.\d+$|^远程设备$/.test(d.name))) {
+                d.name = info.hostname;
+                changed = true;
+              }
+            } catch {
+              onlineState[d.url] = false;
+            }
+          } else if (bridge && typeof bridge.probeOnline === "function") {
             try { onlineState[d.url] = Boolean(bridge.probeOnline(d.url)); }
             catch { onlineState[d.url] = false; }
           }
         });
+        if (changed) saveDevices(list);
         renderDevices();
       }, 60);
     }
