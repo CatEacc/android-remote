@@ -1,6 +1,8 @@
 package site.cateacc.androidremote;
 
+import android.content.AttributionSource;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
@@ -19,15 +21,18 @@ import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
 import android.media.MediaFormat;
 import android.media.MediaRecorder;
+import android.os.Build;
 import android.os.Looper;
 import android.util.Base64;
 import android.view.Surface;
 
 import java.io.ByteArrayOutputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -42,10 +47,11 @@ import java.util.Set;
  *
  *   2) display <width> <height> <dpi> <bitrate>:
  *      Creates an isolated headless VirtualDisplay attached to hardware MediaCodec H.264 encoder.
- *      Emits "ANDROID_REMOTE_VD_ID=<id>" on stderr and raw Annex-B H.264 stream on stdout.
+ *      Writes "displayId=<id> width=<w> height=<h>" to /data/local/tmp/android-remote-vd.txt
+ *      and streams pure raw Annex-B H.264 bytes on stdout.
  *
  *   3) audio [sampleRate]:
- *      Streams 48kHz stereo 16-bit PCM system media audio on stdout via REMOTE_SUBMIX AudioRecord.
+ *      Streams pure 48kHz stereo 16-bit PCM system media audio on stdout via REMOTE_SUBMIX AudioRecord.
  */
 public final class RemoteDisplay {
 
@@ -54,20 +60,22 @@ public final class RemoteDisplay {
     private static final int DEFAULT_DPI = 240;
     private static final int DEFAULT_BITRATE = 4_000_000;
     private static final int ICON_SIZE = 64;
+    private static final String VD_META_PATH = "/data/local/tmp/android-remote-vd.txt";
 
     public static void main(String[] args) {
         String cmd = (args.length > 0 && args[0] != null) ? args[0].trim().toLowerCase() : "display";
         Looper.prepareMainLooper();
 
         try {
+            Context shellCtx = createShellContext();
             if ("apps".equals(cmd)) {
-                dumpLaunchableApps();
+                dumpLaunchableApps(shellCtx);
                 System.exit(0);
                 return;
             }
             if ("audio".equals(cmd)) {
                 int sampleRate = args.length > 1 ? parsePositive(args[1], 48000) : 48000;
-                runAudioStream(sampleRate);
+                runAudioStream(shellCtx, sampleRate);
                 System.exit(0);
                 return;
             }
@@ -76,7 +84,7 @@ public final class RemoteDisplay {
             int height = args.length > offset + 1 ? parsePositive(args[offset + 1], DEFAULT_HEIGHT) : DEFAULT_HEIGHT;
             int dpi = args.length > offset + 2 ? parsePositive(args[offset + 2], DEFAULT_DPI) : DEFAULT_DPI;
             int bitrate = args.length > offset + 3 ? parsePositive(args[offset + 3], DEFAULT_BITRATE) : DEFAULT_BITRATE;
-            runVirtualDisplayH264(width, height, dpi, bitrate);
+            runVirtualDisplayH264(shellCtx, width, height, dpi, bitrate);
         } catch (Throwable t) {
             System.err.println("ANDROID_REMOTE_AGENT_ERROR " + t.getClass().getName() + ": " + t.getMessage());
             t.printStackTrace(System.err);
@@ -84,14 +92,42 @@ public final class RemoteDisplay {
         }
     }
 
-    // ==================== 1. Real App Labels + PNG Icons ====================
-
-    private static void dumpLaunchableApps() throws Exception {
+    private static Context createShellContext() throws Exception {
         Class<?> atCls = Class.forName("android.app.ActivityThread");
         Object at = atCls.getMethod("systemMain").invoke(null);
-        Context ctx = (Context) atCls.getMethod("getSystemContext").invoke(at);
-        PackageManager pm = ctx.getPackageManager();
+        Context base = (Context) atCls.getMethod("getSystemContext").invoke(at);
+        return new ContextWrapper(base) {
+            @Override
+            public String getPackageName() {
+                return "com.android.shell";
+            }
 
+            @Override
+            public String getOpPackageName() {
+                return "com.android.shell";
+            }
+
+            @Override
+            public Context getApplicationContext() {
+                return this;
+            }
+
+            @Override
+            public AttributionSource getAttributionSource() {
+                if (Build.VERSION.SDK_INT >= 31) {
+                    return new AttributionSource.Builder(android.os.Process.myUid())
+                            .setPackageName("com.android.shell")
+                            .build();
+                }
+                return super.getAttributionSource();
+            }
+        };
+    }
+
+    // ==================== 1. Real App Labels + PNG Icons ====================
+
+    private static void dumpLaunchableApps(Context ctx) throws Exception {
+        PackageManager pm = ctx.getPackageManager();
         Intent launcherIntent = new Intent(Intent.ACTION_MAIN, null);
         launcherIntent.addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> list = pm.queryIntentActivities(launcherIntent, 0);
@@ -181,8 +217,7 @@ public final class RemoteDisplay {
 
     // ==================== 2. Headless VirtualDisplay + MediaCodec H.264 ====================
 
-    private static void runVirtualDisplayH264(int width, int height, int dpi, int bitrate) throws Exception {
-        // Align dimensions to multiples of 16 for broad hardware AVC encoder compatibility
+    private static void runVirtualDisplayH264(Context ctx, int width, int height, int dpi, int bitrate) throws Exception {
         int w = Math.max(240, (width / 16) * 16);
         int h = Math.max(400, (height / 16) * 16);
 
@@ -197,10 +232,12 @@ public final class RemoteDisplay {
         codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
         Surface surface = codec.createInputSurface();
 
-        VirtualDisplay vd = createVirtualDisplayReflect("AndroidRemote-Virtual", w, h, dpi, surface);
+        VirtualDisplay vd = createVirtualDisplayReflect(ctx, "AndroidRemote-Virtual", w, h, dpi, surface);
         int displayId = vd.getDisplay().getDisplayId();
-        System.err.println("ANDROID_REMOTE_VD_ID=" + displayId + " SIZE=" + w + "x" + h);
-        System.err.flush();
+        try (FileOutputStream fos = new FileOutputStream(VD_META_PATH)) {
+            String meta = "displayId=" + displayId + " width=" + w + " height=" + h + "\n";
+            fos.write(meta.getBytes(StandardCharsets.UTF_8));
+        } catch (Throwable ignored) {}
 
         codec.start();
         OutputStream out = System.out;
@@ -234,7 +271,7 @@ public final class RemoteDisplay {
     }
 
     private static VirtualDisplay createVirtualDisplayReflect(
-            String name, int width, int height, int dpi, Surface surface) throws Exception {
+            Context ctx, String name, int width, int height, int dpi, Surface surface) throws Exception {
         Class<?> dmGlobalCls = Class.forName("android.hardware.display.DisplayManagerGlobal");
         Method getInstance = dmGlobalCls.getMethod("getInstance");
         Object dmGlobal = getInstance.invoke(null);
@@ -254,7 +291,7 @@ public final class RemoteDisplay {
             if ("createVirtualDisplay".equals(m.getName())) {
                 Class<?>[] p = m.getParameterTypes();
                 if (p.length == 5) {
-                    return (VirtualDisplay) m.invoke(dmGlobal, null, null, config, null, null);
+                    return (VirtualDisplay) m.invoke(dmGlobal, ctx, null, config, null, null);
                 }
             }
         }
@@ -263,28 +300,29 @@ public final class RemoteDisplay {
 
     // ==================== 3. Live System Audio Stream (48kHz Stereo PCM16) ====================
 
-    private static void runAudioStream(int sampleRate) throws Exception {
+    private static void runAudioStream(Context ctx, int sampleRate) throws Exception {
         int channelMask = AudioFormat.CHANNEL_IN_STEREO;
         int encoding = AudioFormat.ENCODING_PCM_16BIT;
         int minBuf = AudioRecord.getMinBufferSize(sampleRate, channelMask, encoding);
         int bufSize = Math.max(minBuf * 2, 16384);
 
-        AudioRecord recorder = new AudioRecord.Builder()
+        AudioRecord.Builder builder = new AudioRecord.Builder()
                 .setAudioSource(MediaRecorder.AudioSource.REMOTE_SUBMIX)
                 .setAudioFormat(new AudioFormat.Builder()
                         .setEncoding(encoding)
                         .setSampleRate(sampleRate)
                         .setChannelMask(channelMask)
                         .build())
-                .setBufferSizeInBytes(bufSize)
-                .build();
+                .setBufferSizeInBytes(bufSize);
 
+        if (Build.VERSION.SDK_INT >= 31) {
+            builder.setContext(ctx);
+        }
+
+        AudioRecord recorder = builder.build();
         if (recorder.getState() != AudioRecord.STATE_INITIALIZED) {
             throw new IllegalStateException("AudioRecord REMOTE_SUBMIX failed to initialize");
         }
-
-        System.err.println("ANDROID_REMOTE_AUDIO_READY rate=" + sampleRate + " ch=2 fmt=pcm16le");
-        System.err.flush();
 
         byte[] chunk = new byte[3840]; // ~20ms at 48kHz stereo 16-bit
         OutputStream out = System.out;
