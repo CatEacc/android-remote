@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import * as adb from "./adb.mjs";
 import { handleMcpRpc } from "./mcp.mjs";
 import { renderQrSvg } from "./qr.mjs";
+import * as winDesktop from "./win-desktop.mjs";
 
 function parseCliArg(flag) {
   const idx = process.argv.indexOf(flag);
@@ -611,10 +612,83 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, status: "idle", message: "已关闭" });
     }
 
-    // 4. Device list
+    // 4. Device list (Android devices + Windows Desktop host on win32)
     if (req.method === "GET" && pathname === "/api/devices") {
       const devices = await controller.listDevices();
-      return sendJson(res, 200, { ok: true, devices });
+      const list = [...devices];
+      if (winDesktop.isWindowsDesktopSupported()) {
+        list.push(winDesktop.getWindowsDesktopDevice());
+      }
+      return sendJson(res, 200, { ok: true, devices: list });
+    }
+
+    // 4b. Windows Desktop remote screen & input endpoints (phone -> PC control)
+    if (req.method === "GET" && pathname === "/api/desktop/frame") {
+      if (!winDesktop.isWindowsDesktopSupported()) return sendJson(res, 400, { ok: false, error: "Windows only" });
+      const w = Math.min(1920, Math.max(480, Number(url.searchParams.get("w") || 1280)));
+      const q = Math.min(90, Math.max(30, Number(url.searchParams.get("q") || 62)));
+      const jpg = await winDesktop.captureDesktopJpeg(w, q);
+      res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "no-store" });
+      res.end(jpg);
+      return;
+    }
+    if (req.method === "GET" && pathname === "/api/desktop/stream") {
+      if (!winDesktop.isWindowsDesktopSupported()) return sendJson(res, 400, { ok: false, error: "Windows only" });
+      const w = Math.min(1920, Math.max(480, Number(url.searchParams.get("w") || 1280)));
+      const q = Math.min(90, Math.max(30, Number(url.searchParams.get("q") || 60)));
+      res.writeHead(200, {
+        "Content-Type": "multipart/x-mixed-replace; boundary=arframe",
+        "Cache-Control": "no-store",
+        "X-Accel-Buffering": "no",
+        Connection: "keep-alive",
+      });
+      let closed = false;
+      req.on("close", () => { closed = true; });
+      res.on("close", () => { closed = true; });
+      (async () => {
+        while (!closed) {
+          const t0 = Date.now();
+          try {
+            const jpg = await winDesktop.captureDesktopJpeg(w, q);
+            if (closed) break;
+            res.write(`--arframe\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpg.length}\r\n\r\n`);
+            res.write(jpg);
+            res.write("\r\n");
+          } catch {
+            await new Promise((r) => setTimeout(r, 300));
+          }
+          const elapsed = Date.now() - t0;
+          const delay = Math.max(15, 55 - elapsed);
+          await new Promise((r) => setTimeout(r, delay));
+        }
+        try { res.end(); } catch {}
+      })();
+      return;
+    }
+    if (req.method === "POST" && pathname === "/api/desktop/click") {
+      const { x, y, right, dbl } = await readJsonBody(req);
+      await winDesktop.desktopClick(x, y, { right: Boolean(right), dbl: Boolean(dbl) });
+      return sendJson(res, 200, { ok: true });
+    }
+    if (req.method === "POST" && pathname === "/api/desktop/drag") {
+      const { x1, y1, x2, y2 } = await readJsonBody(req);
+      await winDesktop.desktopDrag(x1, y1, x2, y2);
+      return sendJson(res, 200, { ok: true });
+    }
+    if (req.method === "POST" && pathname === "/api/desktop/scroll") {
+      const { x, y, delta } = await readJsonBody(req);
+      await winDesktop.desktopScroll(x, y, delta);
+      return sendJson(res, 200, { ok: true });
+    }
+    if (req.method === "POST" && pathname === "/api/desktop/key") {
+      const { key } = await readJsonBody(req);
+      await winDesktop.desktopKey(key);
+      return sendJson(res, 200, { ok: true });
+    }
+    if (req.method === "POST" && pathname === "/api/desktop/text") {
+      const { text } = await readJsonBody(req);
+      await winDesktop.desktopTypeText(text);
+      return sendJson(res, 200, { ok: true });
     }
 
     // 5. Wireless ADB pair & connect

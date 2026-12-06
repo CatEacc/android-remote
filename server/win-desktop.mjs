@@ -1,0 +1,316 @@
+// CatEacc/android-remote | https://github.com/CatEacc/android-remote | Channel: https://t.me/CatCryptoMaster
+/**
+ * Zero-dependency Windows Desktop Remote Engine (screen stream + mouse/keyboard injection).
+ * Uses built-in Windows PowerShell + in-memory C# (System.Drawing + user32.dll), 0 KB extra binaries.
+ */
+import { spawn } from "node:child_process";
+import os from "node:os";
+
+const HELPER_PS = `
+Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -ReferencedAssemblies System.Drawing,System.Windows.Forms @"
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Forms;
+
+public static class WinDeskHelper {
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int X, int Y);
+    [DllImport("user32.dll")] static extern void mouse_event(uint dwFlags, int dx, int dy, int dwData, UIntPtr dwExtraInfo);
+    [DllImport("user32.dll")] static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+
+    const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
+    const uint MOUSEEVENTF_LEFTUP = 0x0004;
+    const uint MOUSEEVENTF_RIGHTDOWN = 0x0008;
+    const uint MOUSEEVENTF_RIGHTUP = 0x0010;
+    const uint MOUSEEVENTF_WHEEL = 0x0800;
+    const uint KEYEVENTF_KEYUP = 0x0002;
+
+    static ImageCodecInfo jpegCodec;
+    static int screenW = 1920;
+    static int screenH = 1080;
+
+    public static void Init() {
+        try { SetProcessDPIAware(); } catch {}
+        var bounds = Screen.PrimaryScreen.Bounds;
+        screenW = bounds.Width;
+        screenH = bounds.Height;
+        foreach (var c in ImageCodecInfo.GetImageEncoders()) {
+            if (c.MimeType == "image/jpeg") { jpegCodec = c; break; }
+        }
+    }
+
+    public static string GetInfo() {
+        return screenW + "x" + screenH;
+    }
+
+    public static string CaptureBase64(int maxWidth, long quality) {
+        int dstW = screenW;
+        int dstH = screenH;
+        if (maxWidth > 0 && screenW > maxWidth) {
+            dstW = maxWidth;
+            dstH = (int)Math.Round((double)screenH * maxWidth / screenW);
+        }
+        using (var raw = new Bitmap(screenW, screenH, PixelFormat.Format32bppArgb)) {
+            using (var g = Graphics.FromImage(raw)) {
+                g.CopyFromScreen(0, 0, 0, 0, new Size(screenW, screenH), CopyPixelOperation.SourceCopy);
+            }
+            Bitmap target = raw;
+            bool needDispose = false;
+            if (dstW != screenW) {
+                target = new Bitmap(dstW, dstH, PixelFormat.Format32bppArgb);
+                needDispose = true;
+                using (var g2 = Graphics.FromImage(target)) {
+                    g2.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.Bilinear;
+                    g2.DrawImage(raw, 0, 0, dstW, dstH);
+                }
+            }
+            try {
+                using (var ms = new MemoryStream()) {
+                    if (jpegCodec != null) {
+                        var ep = new EncoderParameters(1);
+                        ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, quality);
+                        target.Save(ms, jpegCodec, ep);
+                    } else {
+                        target.Save(ms, ImageFormat.Jpeg);
+                    }
+                    return Convert.ToBase64String(ms.ToArray());
+                }
+            } finally {
+                if (needDispose) target.Dispose();
+            }
+        }
+    }
+
+    public static void Click(int x, int y, bool right, bool dbl) {
+        SetCursorPos(x, y);
+        Thread.Sleep(10);
+        if (right) {
+            mouse_event(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, UIntPtr.Zero);
+            Thread.Sleep(15);
+            mouse_event(MOUSEEVENTF_RIGHTUP, 0, 0, 0, UIntPtr.Zero);
+        } else {
+            mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
+            Thread.Sleep(15);
+            mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, UIntPtr.Zero);
+            if (dbl) {
+                Thread.Sleep(40);
+                mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
+                Thread.Sleep(15);
+                mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, UIntPtr.Zero);
+            }
+        }
+    }
+
+    public static void Drag(int x1, int y1, int x2, int y2) {
+        SetCursorPos(x1, y1);
+        Thread.Sleep(15);
+        mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
+        int steps = 10;
+        for (int i = 1; i <= steps; i++) {
+            int cx = x1 + (x2 - x1) * i / steps;
+            int cy = y1 + (y2 - y1) * i / steps;
+            SetCursorPos(cx, cy);
+            Thread.Sleep(12);
+        }
+        mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, UIntPtr.Zero);
+    }
+
+    public static void Scroll(int x, int y, int delta) {
+        SetCursorPos(x, y);
+        mouse_event(MOUSEEVENTF_WHEEL, 0, 0, delta, UIntPtr.Zero);
+    }
+
+    public static void PressCombo(byte[] vks) {
+        for (int i = 0; i < vks.Length; i++) keybd_event(vks[i], 0, 0, UIntPtr.Zero);
+        Thread.Sleep(25);
+        for (int i = vks.Length - 1; i >= 0; i--) keybd_event(vks[i], 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+    }
+
+    public static void TypeText(string text) {
+        if (string.IsNullOrEmpty(text)) return;
+        var t = new Thread(() => {
+            try { Clipboard.SetText(text); } catch {}
+        });
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        t.Join(500);
+        PressCombo(new byte[] { 0x11, 0x56 }); // Ctrl+V
+    }
+}
+"@
+
+[WinDeskHelper]::Init()
+[Console]::Out.WriteLine("READY " + [WinDeskHelper]::GetInfo())
+[Console]::Out.Flush()
+
+while (($line = [Console]::In.ReadLine()) -ne $null) {
+    $parts = $line -split ' ', 6
+    $cmd = $parts[0]
+    try {
+        if ($cmd -eq "CAP") {
+            $mw = [int]$parts[1]
+            $q = [long]$parts[2]
+            $b64 = [WinDeskHelper]::CaptureBase64($mw, $q)
+            [Console]::Out.WriteLine("FRAME " + $b64)
+            [Console]::Out.Flush()
+        } elseif ($cmd -eq "CLICK") {
+            [WinDeskHelper]::Click([int]$parts[1], [int]$parts[2], ($parts[3] -eq "1"), ($parts[4] -eq "1"))
+            [Console]::Out.WriteLine("OK")
+            [Console]::Out.Flush()
+        } elseif ($cmd -eq "DRAG") {
+            [WinDeskHelper]::Drag([int]$parts[1], [int]$parts[2], [int]$parts[3], [int]$parts[4])
+            [Console]::Out.WriteLine("OK")
+            [Console]::Out.Flush()
+        } elseif ($cmd -eq "SCROLL") {
+            [WinDeskHelper]::Scroll([int]$parts[1], [int]$parts[2], [int]$parts[3])
+            [Console]::Out.WriteLine("OK")
+            [Console]::Out.Flush()
+        } elseif ($cmd -eq "KEY") {
+            $k = $parts[1]
+            if ($k -eq "WIN_D") { [WinDeskHelper]::PressCombo([byte[]]@(0x5B, 0x44)) }
+            elseif ($k -eq "WIN_TAB") { [WinDeskHelper]::PressCombo([byte[]]@(0x5B, 0x09)) }
+            elseif ($k -eq "ALT_TAB") { [WinDeskHelper]::PressCombo([byte[]]@(0x12, 0x09)) }
+            elseif ($k -eq "ENTER") { [WinDeskHelper]::PressCombo([byte[]]@(0x0D)) }
+            elseif ($k -eq "BACKSPACE") { [WinDeskHelper]::PressCombo([byte[]]@(0x08)) }
+            elseif ($k -eq "ESC") { [WinDeskHelper]::PressCombo([byte[]]@(0x1B)) }
+            elseif ($k -eq "WIN") { [WinDeskHelper]::PressCombo([byte[]]@(0x5B)) }
+            [Console]::Out.WriteLine("OK")
+            [Console]::Out.Flush()
+        } elseif ($cmd -eq "TEXT") {
+            $raw = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($parts[1]))
+            [WinDeskHelper]::TypeText($raw)
+            [Console]::Out.WriteLine("OK")
+            [Console]::Out.Flush()
+        }
+    } catch {
+        [Console]::Out.WriteLine("ERR " + $_.Exception.Message)
+        [Console]::Out.Flush()
+    }
+}
+`;
+
+let helperProc = null;
+let readyPromise = null;
+let screenWidth = 1920;
+let screenHeight = 1080;
+let lineBuf = "";
+const pendingQueue = [];
+
+export function isWindowsDesktopSupported() {
+  return process.platform === "win32";
+}
+
+export function getWindowsDesktopDevice() {
+  return {
+    id: "win-desktop",
+    name: `${os.hostname()} (Windows 电脑)`,
+    transport: "win-desktop",
+    state: "online",
+    width: screenWidth,
+    height: screenHeight,
+    displayId: 0,
+    mock: false,
+    isDesktop: true,
+  };
+}
+
+function ensureHelper() {
+  if (readyPromise && helperProc && !helperProc.killed) return readyPromise;
+  readyPromise = new Promise((resolve, reject) => {
+    const encoded = Buffer.from(HELPER_PS, "utf16le").toString("base64");
+    const proc = spawn("powershell", ["-NoProfile", "-STA", "-EncodedCommand", encoded], {
+      stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
+    });
+    helperProc = proc;
+    let isReady = false;
+
+    proc.stdout.on("data", (chunk) => {
+      lineBuf += chunk.toString("utf8");
+      let nl;
+      while ((nl = lineBuf.indexOf("\n")) >= 0) {
+        const line = lineBuf.slice(0, nl).trim();
+        lineBuf = lineBuf.slice(nl + 1);
+        if (!isReady && line.startsWith("READY ")) {
+          const m = line.match(/READY\s+(\d+)x(\d+)/);
+          if (m) {
+            screenWidth = Number(m[1]);
+            screenHeight = Number(m[2]);
+          }
+          isReady = true;
+          resolve();
+          continue;
+        }
+        const waiter = pendingQueue.shift();
+        if (waiter) waiter.resolve(line);
+      }
+    });
+
+    proc.on("exit", () => {
+      helperProc = null;
+      readyPromise = null;
+      while (pendingQueue.length) {
+        pendingQueue.shift().reject(new Error("Windows desktop helper exited"));
+      }
+      if (!isReady) reject(new Error("Windows desktop helper failed to start"));
+    });
+  });
+  return readyPromise;
+}
+
+let serialChain = Promise.resolve();
+function sendCommand(cmdLine) {
+  const run = async () => {
+    await ensureHelper();
+    return new Promise((resolve, reject) => {
+      pendingQueue.push({ resolve, reject });
+      helperProc.stdin.write(cmdLine + "\n");
+    });
+  };
+  const next = serialChain.then(run, run);
+  serialChain = next.catch(() => {});
+  return next;
+}
+
+export async function captureDesktopJpeg(maxWidth = 1280, quality = 62) {
+  const resp = await sendCommand(`CAP ${maxWidth} ${quality}`);
+  if (!resp.startsWith("FRAME ")) throw new Error(resp || "Capture failed");
+  return Buffer.from(resp.slice(6), "base64");
+}
+
+export async function desktopClick(x, y, { right = false, dbl = false } = {}) {
+  await sendCommand(`CLICK ${Math.round(x)} ${Math.round(y)} ${right ? 1 : 0} ${dbl ? 1 : 0}`);
+}
+
+export async function desktopDrag(x1, y1, x2, y2) {
+  await sendCommand(`DRAG ${Math.round(x1)} ${Math.round(y1)} ${Math.round(x2)} ${Math.round(y2)}`);
+}
+
+export async function desktopScroll(x, y, delta) {
+  await sendCommand(`SCROLL ${Math.round(x)} ${Math.round(y)} ${Math.round(delta)}`);
+}
+
+export async function desktopKey(name) {
+  await sendCommand(`KEY ${String(name || "ENTER").toUpperCase()}`);
+}
+
+export async function desktopTypeText(text) {
+  const b64 = Buffer.from(String(text || ""), "utf8").toString("base64");
+  await sendCommand(`TEXT ${b64}`);
+}
+
+export function shutdownDesktopHelper() {
+  if (helperProc) {
+    try { helperProc.kill(); } catch {}
+    helperProc = null;
+    readyPromise = null;
+  }
+}
+
+process.on("exit", shutdownDesktopHelper);
