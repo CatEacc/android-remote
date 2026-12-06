@@ -7,9 +7,11 @@
 
   <p>
     <a href="https://github.com/CatEacc/android-remote/releases/latest"><img src="https://img.shields.io/github/v/release/CatEacc/android-remote?style=flat-square&color=111111" alt="Release" /></a>
+    <a href="https://github.com/CatEacc/android-remote/stargazers"><img src="https://img.shields.io/github/stars/CatEacc/android-remote?style=flat-square&color=14b8a6&label=Stars" alt="Stars" /></a>
     <a href="https://github.com/CatEacc/android-remote/actions/workflows/build-win-bundle.yml"><img src="https://img.shields.io/github/actions/workflow/status/CatEacc/android-remote/build-win-bundle.yml?style=flat-square&label=Windows%20EXE" alt="Windows EXE CI" /></a>
     <a href="https://github.com/CatEacc/android-remote/actions/workflows/build-apks.yml"><img src="https://img.shields.io/github/actions/workflow/status/CatEacc/android-remote/build-apks.yml?style=flat-square&label=Android%20APK" alt="Android APK CI" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-ffd600?style=flat-square&labelColor=111111" alt="Apache-2.0" /></a>
+    <a href="https://t.me/CatCryptoMaster"><img src="https://img.shields.io/badge/Telegram-%E7%8C%ABe%2Facc-26A5E4?style=flat-square&logo=telegram&logoColor=white" alt="Telegram" /></a>
   </p>
 
   <p>
@@ -19,6 +21,16 @@
     <a href="https://cateacc.github.io/">CatEacc 门户</a> ·
     <a href="https://t.me/CatCryptoMaster">Telegram 频道</a>
   </p>
+</div>
+
+---
+
+## 界面实拍预览
+
+<div align="center">
+  <img src="./docs/preview_desktop.png" alt="AR远控 Windows 桌面控制台界面预览" width="92%" />
+  <br /><br />
+  <img src="./docs/preview_mobile.png" alt="AR远控 Android 统一版 APK 双主题界面预览" width="92%" />
 </div>
 
 ---
@@ -150,3 +162,5 @@ npm start
 ```
 
 由 **猫e/acc (CatEacc)** 维护 · 更多开源工具见 [cateacc.github.io](https://cateacc.github.io/)。
+
+> **免责声明**：本项目仅供个人设备合法远程办公、开发调试、自动化测试与技术学习使用，请遵守当地法律法规，切勿用于未经授权的设备访问。
