@@ -565,6 +565,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, {
         ok: true,
         name: "android-remote",
+        hostname: os.hostname(),
         version: "1.0.0",
         adb: adbInfo,
         deviceCount: devices.length,
@@ -912,6 +913,7 @@ async function autoReconnectPairedWireless() {
 server.listen(PORT, HOST, () => {
   console.log(`android-remote Server listening on http://${HOST}:${PORT}`);
   console.log(`MCP Streamable HTTP endpoint: http://${HOST}:${PORT}/mcp`);
+  setTimeout(() => winDesktop.warmupDesktopHelper(), 500);
   setTimeout(autoReconnectPairedWireless, 1500);
   setInterval(autoReconnectPairedWireless, 12000).unref();
 });

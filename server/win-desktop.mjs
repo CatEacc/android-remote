@@ -180,6 +180,8 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
             elseif ($k -eq "BACKSPACE") { [WinDeskHelper]::PressCombo([byte[]]@(0x08)) }
             elseif ($k -eq "ESC") { [WinDeskHelper]::PressCombo([byte[]]@(0x1B)) }
             elseif ($k -eq "WIN") { [WinDeskHelper]::PressCombo([byte[]]@(0x5B)) }
+            elseif ($k -eq "TASKMGR") { [WinDeskHelper]::PressCombo([byte[]]@(0x11, 0x10, 0x1B)) }
+            elseif ($k -eq "LOCK") { [WinDeskHelper]::PressCombo([byte[]]@(0x5B, 0x4C)) }
             [Console]::Out.WriteLine("OK")
             [Console]::Out.Flush()
         } elseif ($cmd -eq "TEXT") {
@@ -303,6 +305,11 @@ export async function desktopKey(name) {
 export async function desktopTypeText(text) {
   const b64 = Buffer.from(String(text || ""), "utf8").toString("base64");
   await sendCommand(`TEXT ${b64}`);
+}
+
+export function warmupDesktopHelper() {
+  if (!isWindowsDesktopSupported()) return;
+  ensureHelper().catch(() => {});
 }
 
 export function shutdownDesktopHelper() {
