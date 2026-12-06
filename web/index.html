@@ -3345,6 +3345,11 @@
         renderRailDevices();
       };
 
+      // Remove stagger-in animation fill lock once entrance finishes so 3D tilt transform is never overridden
+      document.querySelectorAll(".stagger-in").forEach((el) => {
+        el.addEventListener("animationend", () => el.classList.remove("stagger-in"), { once: true });
+      });
+
       // CatEacc signature: Living 3D Frosted Glass (<=4deg) + Spotlight + Background Parallax
       let activeTiltEl = null;
       const parallaxRoot = document.documentElement;
@@ -3356,6 +3361,11 @@
           parallaxRoot.style.setProperty("--py", `${scrollPy.toFixed(1)}px`);
         }, { passive: true });
       }
+      function resetTilt(el) {
+        if (!el) return;
+        el.classList.remove("tilting");
+        el.style.transform = "perspective(1000px) rotateX(0deg) rotateY(0deg)";
+      }
       document.addEventListener("pointermove", (ev) => {
         const px = ((ev.clientX / Math.max(1, window.innerWidth)) - 0.5) * -18;
         const py = ((ev.clientY / Math.max(1, window.innerHeight)) - 0.5) * -14 + scrollPy;
@@ -3364,12 +3374,11 @@
 
         const el = ev.target && ev.target.closest ? ev.target.closest(".ar-glow") : null;
         if (activeTiltEl && activeTiltEl !== el) {
-          activeTiltEl.classList.remove("tilting");
-          activeTiltEl.style.setProperty("--rx", "0deg");
-          activeTiltEl.style.setProperty("--ry", "0deg");
+          resetTilt(activeTiltEl);
           activeTiltEl = null;
         }
         if (!el) return;
+        el.classList.remove("stagger-in");
         const r = el.getBoundingClientRect();
         const x = ev.clientX - r.left;
         const y = ev.clientY - r.top;
@@ -3377,17 +3386,15 @@
         el.style.setProperty("--my", `${y.toFixed(1)}px`);
         const nx = (x / Math.max(1, r.width)) - 0.5;
         const ny = (y / Math.max(1, r.height)) - 0.5;
-        const maxDeg = el.classList.contains("hub-card") ? 3.8 : 2.6;
+        const maxDeg = el.classList.contains("hub-card") ? 4 : 3;
+        const rx = (-ny * maxDeg * 2).toFixed(2);
+        const ry = (nx * maxDeg * 2).toFixed(2);
         el.classList.add("tilting");
-        el.style.setProperty("--rx", `${(-ny * maxDeg * 2).toFixed(2)}deg`);
-        el.style.setProperty("--ry", `${(nx * maxDeg * 2).toFixed(2)}deg`);
+        el.style.transform = `perspective(1000px) rotateX(${rx}deg) rotateY(${ry}deg)`;
         activeTiltEl = el;
       }, { passive: true });
       document.addEventListener("pointerleave", () => {
-        if (!activeTiltEl) return;
-        activeTiltEl.classList.remove("tilting");
-        activeTiltEl.style.setProperty("--rx", "0deg");
-        activeTiltEl.style.setProperty("--ry", "0deg");
+        resetTilt(activeTiltEl);
         activeTiltEl = null;
       });
 
