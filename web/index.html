@@ -596,6 +596,11 @@
       body { grid-template-columns: 1fr; }
       .rail { display: none; }
       .hub-grid { grid-template-columns: 1fr; }
+      .stage-main { padding: 10px 10px 14px; }
+      #screenImg, #screenCanvas {
+        max-width: calc(100vw - 32px);
+        height: var(--screen-h, calc(100vh - 246px));
+      }
     }
   </style>
 </head>
