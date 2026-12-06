@@ -195,8 +195,15 @@ namespace ArRemoteDesktop
         private const string RunRegSubKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string RunRegName = "ARRemoteDesktop";
 
+        private static readonly string LogPath = Path.Combine(Path.GetTempPath(), "ar-desktop.log");
+        private static void Log(string msg)
+        {
+            try { File.AppendAllText(LogPath, DateTime.Now.ToString("HH:mm:ss.fff") + " " + msg + "\r\n"); } catch { }
+        }
+
         public MainWindow(string rootDir, int port, bool startSilent, EventWaitHandle showEvent)
         {
+            Log("MainWindow ctor port=" + port + " silent=" + startSilent);
             _rootDir = rootDir;
             _binDir = Path.Combine(rootDir, "bin");
             _port = port;
@@ -441,9 +448,11 @@ namespace ArRemoteDesktop
                 };
 
                 _webView.CoreWebView2.Navigate(_baseUrl);
+                Log("WebView2 navigated to " + _baseUrl);
             }
             catch (Exception ex)
             {
+                Log("WebView2 error: " + ex);
                 MessageBox.Show(
                     "初始化 WebView2 内核失败：" + ex.Message + "\n请确认系统已安装 Microsoft Edge WebView2 Runtime。",
                     "AR远控",
@@ -477,15 +486,13 @@ namespace ArRemoteDesktop
 
         public void ShowAndActivate()
         {
+            Log("ShowAndActivate called, Visible=" + Visible + " State=" + WindowState);
             _shownOnce = true;
             if (!Visible) Show();
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             NativeMethods.ShowWindow(Handle, NativeMethods.SW_RESTORE);
-            TopMost = true;
-            BringToFront();
             NativeMethods.SetForegroundWindow(Handle);
             Activate();
-            TopMost = false;
         }
 
         private void OnWindowClosing(object sender, FormClosingEventArgs e)
