@@ -1,0 +1,39 @@
+name: Build android-remote Android Agent DEX
+
+on:
+  push:
+    paths:
+      - "android-agent/**"
+      - ".github/workflows/build-agent.yml"
+  workflow_dispatch:
+
+jobs:
+  build-dex:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Compile RemoteDisplay.java to android-remote-agent.dex
+        run: |
+          ANDROID_JAR=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -n 1)
+          D8_BIN=$(find "$ANDROID_HOME/build-tools" -name d8 | sort -V | tail -n 1)
+          echo "Using android.jar: $ANDROID_JAR"
+          echo "Using d8: $D8_BIN"
+          mkdir -p build/classes build/out
+          javac -source 11 -target 11 -cp "$ANDROID_JAR" -d build/classes android-agent/RemoteDisplay.java
+          "$D8_BIN" --min-api 29 --output build/out $(find build/classes -name '*.class')
+          mv build/out/classes.dex build/out/android-remote-agent.dex
+          ls -lh build/out/android-remote-agent.dex
+
+      - name: Upload android-remote-agent.dex artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-remote-agent-dex
+          path: build/out/android-remote-agent.dex
