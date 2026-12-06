@@ -403,11 +403,11 @@
     }
     .phone-frame.rot90 #screenImg,
     .phone-frame.rot90 #screenCanvas {
-      transform: rotate(-90deg);
+      transform: rotate(-90deg) scale(var(--cinema-scale, 1));
     }
     .phone-frame.crop-wide #screenImg,
     .phone-frame.crop-wide #screenCanvas {
-      transform: scale(2.15);
+      transform: scale(var(--cinema-scale, 3.85));
     }
     .cinema-exit {
       display: none;
@@ -968,7 +968,9 @@
 
       <div class="phone-frame" id="phoneFrame">
         <div class="cinema-exit" id="cinemaExitBar">
-          <button id="btnCinemaCrop" type="button" style="background:rgba(255,255,255,0.14);color:#fff;border:none;padding:4px 10px;font-size:11.5px;">切换放大/原比例</button>
+          <button id="btnCinemaZoomOut" type="button" style="background:rgba(255,255,255,0.14);color:#fff;border:none;padding:4px 9px;font-size:12px;">-</button>
+          <button id="btnCinemaCrop" type="button" style="background:rgba(255,255,255,0.14);color:#fff;border:none;padding:4px 10px;font-size:11.5px;">满屏 / 原比例</button>
+          <button id="btnCinemaZoomIn" type="button" style="background:rgba(255,255,255,0.14);color:#fff;border:none;padding:4px 9px;font-size:12px;">+</button>
           <button id="btnCinemaRot" type="button" style="background:rgba(255,255,255,0.14);color:#fff;border:none;padding:4px 10px;font-size:11.5px;">旋转 90°</button>
           <button id="btnCinemaClose" type="button" style="background:#ef4444;color:#fff;border:none;padding:4px 10px;font-size:11.5px;">退出全屏</button>
         </div>
@@ -2614,29 +2616,56 @@
       $("railAppsBtn").onclick = () => $("btnLeftDrawer").click();
       $("railMcpBtn").onclick = () => $("btnRightDrawer").click();
 
-      // Rotate 90 & Fullscreen Cinema Zoom for landscape phone videos
+      // Rotate 90 & Fullscreen Cinema Auto-Fill Zoom for landscape phone videos
       const pFrame = $("phoneFrame");
+      let cinemaScale = 1;
+      function applyCinemaScale(s) {
+        cinemaScale = Math.max(1, Math.min(6, Number(s.toFixed(2))));
+        pFrame.style.setProperty("--cinema-scale", String(cinemaScale));
+      }
+      function computeAutoFillScale() {
+        const el = $("screenCanvas").style.display !== "none" ? $("screenCanvas") : $("screenImg");
+        const w = el.clientWidth || (window.innerHeight * 9 / 20);
+        if (!w) return 3.85;
+        const fillW = window.innerWidth / w;
+        const fillH = window.innerHeight / (w * 9 / 16);
+        return Math.min(fillW, fillH);
+      }
       $("btnStageRotate").onclick = () => {
         pFrame.classList.remove("crop-wide");
         pFrame.classList.toggle("rot90");
+        applyCinemaScale(1);
       };
       $("btnStageCinema").onclick = () => {
         pFrame.classList.add("cinema");
-        if (!pFrame.classList.contains("rot90")) pFrame.classList.add("crop-wide");
+        if (!pFrame.classList.contains("rot90")) {
+          pFrame.classList.add("crop-wide");
+          setTimeout(() => applyCinemaScale(computeAutoFillScale()), 60);
+        }
         if (document.documentElement.requestFullscreen) {
           document.documentElement.requestFullscreen().catch(() => {});
         }
       };
+      $("btnCinemaZoomIn").onclick = () => {
+        if (!pFrame.classList.contains("crop-wide") && !pFrame.classList.contains("rot90")) pFrame.classList.add("crop-wide");
+        applyCinemaScale(cinemaScale + 0.25);
+      };
+      $("btnCinemaZoomOut").onclick = () => {
+        applyCinemaScale(cinemaScale - 0.25);
+      };
       $("btnCinemaCrop").onclick = () => {
         pFrame.classList.remove("rot90");
-        pFrame.classList.toggle("crop-wide");
+        const on = pFrame.classList.toggle("crop-wide");
+        applyCinemaScale(on ? computeAutoFillScale() : 1);
       };
       $("btnCinemaRot").onclick = () => {
         pFrame.classList.remove("crop-wide");
-        pFrame.classList.toggle("rot90");
+        const on = pFrame.classList.toggle("rot90");
+        applyCinemaScale(on ? 1.75 : 1);
       };
       $("btnCinemaClose").onclick = () => {
         pFrame.classList.remove("cinema", "crop-wide", "rot90");
+        applyCinemaScale(1);
         if (document.fullscreenElement && document.exitFullscreen) {
           document.exitFullscreen().catch(() => {});
         }
