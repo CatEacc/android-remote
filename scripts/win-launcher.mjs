@@ -8,7 +8,7 @@ import net from "node:net";
 import readline from "node:readline";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
@@ -68,6 +68,44 @@ function printCatEaccLogo() {
   console.log("");
 }
 
+function hasFirewallRuleForNode(nodeExe) {
+  const res = spawnSync(
+    "netsh",
+    ["advfirewall", "firewall", "show", "rule", "name=AR-Remote-Node", "verbose"],
+    { encoding: "utf8", windowsHide: true }
+  );
+  if (res.status !== 0) return false;
+  const out = (res.stdout || "").toLowerCase();
+  return out.includes(nodeExe.toLowerCase());
+}
+
+function ensureWindowsFirewall() {
+  if (process.platform !== "win32") return;
+  const nodeExe = path.resolve(process.execPath);
+  if (hasFirewallRuleForNode(nodeExe)) return;
+
+  console.log(`  ${YELLOW}[防火墙]${R} 首次运行正在申请放行局域网端口（请在系统弹窗点击 ${GREEN}「是」${R}，仅需一次）...`);
+  const escaped = nodeExe.replace(/'/g, "''");
+  const inner = [
+    `netsh advfirewall firewall delete rule name="AR-Remote-Node" | Out-Null`,
+    `netsh advfirewall firewall add rule name="AR-Remote-Node" dir=in action=allow program='${escaped}' profile=any enable=yes | Out-Null`,
+  ].join("; ");
+  const encoded = Buffer.from(inner, "utf16le").toString("base64");
+  const psCmd = `Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile','-EncodedCommand','${encoded}'`;
+
+  const res = spawnSync("powershell", ["-NoProfile", "-Command", psCmd], {
+    stdio: "ignore",
+    windowsHide: true,
+  });
+
+  if (res.status === 0 && hasFirewallRuleForNode(nodeExe)) {
+    console.log(`  ${GREEN}[成功]${R} 已放行 Windows 防火墙，手机同一 Wi-Fi 扫码即可直连。`);
+  } else {
+    console.log(`  ${DIM}[提示] 未放行防火墙，局域网手机可能无法连入，本机仍可正常使用。${R}`);
+  }
+  console.log("");
+}
+
 function isPortFree(port) {
   return new Promise((resolve) => {
     const srv = net.createServer();
@@ -109,8 +147,10 @@ async function choosePort() {
     }
   }
 
-  const defaultPort = await pickRandomFreePort();
   printCatEaccLogo();
+  ensureWindowsFirewall();
+
+  const defaultPort = await pickRandomFreePort();
   console.log(`  默认随机端口: ${GREEN}${defaultPort}${R} ${DIM}(已检测空闲可用)${R}`);
   console.log(`  直接按 ${YELLOW}[回车]${R} 使用随机端口，或输入自定义端口 ${DIM}(1024-65535)${R}`);
   console.log("");
