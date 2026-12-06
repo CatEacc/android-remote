@@ -34,10 +34,12 @@ jobs:
           javac -source 11 -target 11 -cp "$ANDROID_JAR" -d build/classes $(find android-app/unified/src -name '*.java')
           "$BT_DIR/d8" --min-api 26 --lib "$ANDROID_JAR" --output build/dex $(find build/classes -name '*.class')
 
+          "$BT_DIR/aapt2" compile --dir android-app/unified/res -o build/res.zip
           "$BT_DIR/aapt2" link \
             -o build/unsigned.apk \
             -I "$ANDROID_JAR" \
             --manifest android-app/unified/AndroidManifest.xml \
+            -R build/res.zip \
             -A build/assets \
             --auto-add-overlay
 
