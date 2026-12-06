@@ -1025,7 +1025,7 @@
 
       <section class="info-card">
         <div class="info-row"><span>外观主题</span><button class="theme-switch-btn" id="btnAppTheme" type="button">纸白工业风 · 点击切换</button></div>
-        <div class="info-row"><span>应用版本</span><span>AR远控 v1.0.10</span></div>
+        <div class="info-row"><span>应用版本 (v1.0.11)</span><button class="theme-switch-btn" id="btnAppUpdate" type="button">一键检查更新</button></div>
         <div class="info-row"><span>作者维护</span><span>猫e/acc (CatEacc)</span></div>
         <div class="info-row"><span>开源地址</span><span>github.com/CatEacc/android-remote</span></div>
         <div class="info-row"><span>交流频道</span><span>t.me/CatCryptoMaster</span></div>
@@ -1639,6 +1639,22 @@
       $("btnAppTheme").onclick = () => {
         const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
         applyAppTheme(cur === "dark" ? "light" : "dark");
+      };
+    }
+
+    // In-App One-Tap APK Update
+    window.__onUpdateStatus = (msg) => {
+      const btn = $("btnAppUpdate");
+      if (btn) btn.textContent = msg || "一键检查更新";
+    };
+    if ($("btnAppUpdate")) {
+      $("btnAppUpdate").onclick = () => {
+        if (bridge && typeof bridge.installUpdateApk === "function") {
+          $("btnAppUpdate").textContent = "准备下载...";
+          bridge.installUpdateApk("https://github.com/CatEacc/android-remote/releases/latest/download/android-remote.apk");
+        } else {
+          showToast("请在手机 AR远控 App 内点击更新");
+        }
       };
     }
 
