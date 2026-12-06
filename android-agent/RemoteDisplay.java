@@ -2,10 +2,14 @@ package site.cateacc.androidremote;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.res.Resources;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
@@ -16,6 +20,7 @@ import android.util.Base64;
 import android.view.Surface;
 
 import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.HashSet;
@@ -26,7 +31,7 @@ import java.util.Set;
  * RemoteDisplay — Clean-room Android Headless Agent (Apache-2.0).
  *
  * Commands (invoked on-device via ADB / Shizuku shell privilege):
- *   1) List all launchable apps with localized Chinese/native labels + 64x64 PNG icons (NDJSON):
+ *   1) List all launchable apps with localized labels + 64x64 PNG icons (NDJSON):
  *      CLASSPATH=/data/local/tmp/android-remote-agent.dex app_process / site.cateacc.androidremote.RemoteDisplay apps
  *
  *   2) Create an isolated headless VirtualDisplay (runs apps while physical screen is locked):
@@ -74,6 +79,7 @@ public final class RemoteDisplay {
 
         Set<String> seen = new HashSet<>();
         StringBuilder sb = new StringBuilder(1024);
+        int errLogged = 0;
 
         for (ResolveInfo ri : list) {
             if (ri == null || ri.activityInfo == null) continue;
@@ -88,18 +94,13 @@ public final class RemoteDisplay {
 
             String iconB64 = "";
             try {
-                Drawable d = ri.loadIcon(pm);
-                if (d != null) {
-                    Bitmap bmp = Bitmap.createBitmap(ICON_SIZE, ICON_SIZE, Bitmap.Config.ARGB_8888);
-                    Canvas canvas = new Canvas(bmp);
-                    d.setBounds(0, 0, ICON_SIZE, ICON_SIZE);
-                    d.draw(canvas);
-                    ByteArrayOutputStream baos = new ByteArrayOutputStream(2048);
-                    bmp.compress(Bitmap.CompressFormat.PNG, 90, baos);
-                    bmp.recycle();
-                    iconB64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+                iconB64 = extractIconBase64(pm, ri);
+            } catch (Throwable e) {
+                if (errLogged < 3) {
+                    errLogged++;
+                    System.err.println("ICON_ERR " + pkg + ": " + e.getClass().getName() + ": " + e.getMessage());
                 }
-            } catch (Throwable ignored) {}
+            }
 
             sb.setLength(0);
             sb.append("{\"packageName\":\"").append(jsonEsc(pkg))
@@ -108,6 +109,75 @@ public final class RemoteDisplay {
             System.out.println(sb.toString());
         }
         System.out.flush();
+    }
+
+    private static String extractIconBase64(PackageManager pm, ResolveInfo ri) throws Exception {
+        ApplicationInfo ai = ri.activityInfo.applicationInfo;
+        int iconRes = ri.getIconResource();
+        if (iconRes == 0 && ai != null) iconRes = ai.icon;
+
+        // Tier 1: Direct APK Resources (bypasses OEM launcher/theme hooks that fail in app_process)
+        Drawable d = null;
+        Resources res = null;
+        if (ai != null && iconRes != 0) {
+            try {
+                res = pm.getResourcesForApplication(ai);
+                d = res.getDrawableForDensity(iconRes, 320, null);
+            } catch (Throwable ignored) {}
+            if (d == null && res != null) {
+                try {
+                    d = res.getDrawable(iconRes, null);
+                } catch (Throwable ignored) {}
+            }
+        }
+
+        // Tier 2: Standard ResolveInfo.loadIcon fallback
+        if (d == null) {
+            try {
+                d = ri.loadIcon(pm);
+            } catch (Throwable ignored) {}
+        }
+
+        if (d != null) {
+            if (d instanceof BitmapDrawable) {
+                Bitmap src = ((BitmapDrawable) d).getBitmap();
+                if (src != null) {
+                    Bitmap scaled = Bitmap.createScaledBitmap(src, ICON_SIZE, ICON_SIZE, true);
+                    String out = bitmapToPngBase64(scaled);
+                    if (scaled != src) scaled.recycle();
+                    return out;
+                }
+            }
+            Bitmap bmp = Bitmap.createBitmap(ICON_SIZE, ICON_SIZE, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bmp);
+            d.setBounds(0, 0, ICON_SIZE, ICON_SIZE);
+            d.draw(canvas);
+            String out = bitmapToPngBase64(bmp);
+            bmp.recycle();
+            return out;
+        }
+
+        // Tier 3: Raw resource stream (PNG / WebP) directly from APK
+        if (res != null && iconRes != 0) {
+            try (InputStream is = res.openRawResource(iconRes)) {
+                Bitmap raw = BitmapFactory.decodeStream(is);
+                if (raw != null) {
+                    Bitmap scaled = Bitmap.createScaledBitmap(raw, ICON_SIZE, ICON_SIZE, true);
+                    String out = bitmapToPngBase64(scaled);
+                    if (scaled != raw) scaled.recycle();
+                    raw.recycle();
+                    return out;
+                }
+            } catch (Throwable ignored) {}
+        }
+
+        return "";
+    }
+
+    private static String bitmapToPngBase64(Bitmap bmp) {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream(2048);
+        bmp.compress(Bitmap.CompressFormat.PNG, 90, baos);
+        return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
     }
 
     private static void runVirtualDisplay(int width, int height, int dpi) throws Exception {
