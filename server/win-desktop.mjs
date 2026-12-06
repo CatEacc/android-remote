@@ -425,13 +425,17 @@ export function spawnDesktopH264({ maxWidth = 1600, fps = 60, bitrate = 5_000_00
   const args = [
     "-hide_banner",
     "-loglevel", "error",
+    "-fflags", "+nobuffer",
+    "-flags", "+low_delay",
     "-f", "gdigrab",
     "-framerate", String(rate),
     "-draw_mouse", "1",
     "-i", "desktop",
     "-vf", `scale='min(${w},iw)':-2,format=yuv420p`,
+    "-fps_mode", "cfr",
     ...encArgs,
     "-bf", "0",
+    "-flush_packets", "1",
     "-f", "h264",
     "pipe:1",
   ];
