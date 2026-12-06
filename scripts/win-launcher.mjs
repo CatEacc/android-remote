@@ -152,7 +152,14 @@ function openBrowser(url) {
       const profileDir = path.join(os.tmpdir(), "ar-remote-desktop-profile");
       spawn(
         bin,
-        [`--app=${url}`, "--window-size=1180,760", `--user-data-dir=${profileDir}`],
+        [
+          `--app=${url}`,
+          "--window-size=1180,760",
+          `--user-data-dir=${profileDir}`,
+          "--disable-extensions",
+          "--no-first-run",
+          "--no-default-browser-check",
+        ],
         { detached: true, stdio: "ignore" }
       ).unref();
       return;
