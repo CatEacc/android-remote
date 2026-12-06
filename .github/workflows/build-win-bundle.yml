@@ -11,6 +11,9 @@ on:
       - ".github/workflows/build-win-bundle.yml"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-win-zip:
     runs-on: ubuntu-latest
@@ -55,3 +58,11 @@ jobs:
         with:
           name: android-remote-win-x64
           path: build/out/android-remote-win-x64.zip
+
+      - name: Sync zip asset to Release v1.0.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v1.0.0 >/dev/null 2>&1; then
+            gh release upload v1.0.0 build/out/android-remote-win-x64.zip --clobber
+          fi
