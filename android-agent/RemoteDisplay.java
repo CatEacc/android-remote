@@ -22,9 +22,11 @@ import android.media.MediaCodecInfo;
 import android.media.MediaFormat;
 import android.media.MediaRecorder;
 import android.os.Build;
+import android.os.IBinder;
 import android.os.Looper;
 import android.util.Base64;
 import android.view.Surface;
+import dalvik.system.PathClassLoader;
 
 import java.io.ByteArrayOutputStream;
 import java.io.FileOutputStream;
@@ -76,6 +78,13 @@ public final class RemoteDisplay {
             if ("audio".equals(cmd)) {
                 int sampleRate = args.length > 1 ? parsePositive(args[1], 48000) : 48000;
                 runAudioStream(shellCtx, sampleRate);
+                System.exit(0);
+                return;
+            }
+            if ("screen".equals(cmd)) {
+                boolean on = args.length > 1 && "on".equalsIgnoreCase(args[1]);
+                setPhysicalScreenPower(on);
+                System.out.println("SCREEN_POWER=" + (on ? "ON" : "OFF"));
                 System.exit(0);
                 return;
             }
@@ -276,14 +285,15 @@ public final class RemoteDisplay {
         Method getInstance = dmGlobalCls.getMethod("getInstance");
         Object dmGlobal = getInstance.invoke(null);
 
-        // Trusted VirtualDisplay flags (allows shell UID 2000 to launch apps via am start --display <id> on Android 14/15+)
+        // Trusted + Always-Unlocked VirtualDisplay flags (Android 14/15+)
         int flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC
                 | DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY
                 | (1 << 6)   // VIRTUAL_DISPLAY_FLAG_SUPPORTS_TOUCH
                 | (1 << 7)   // VIRTUAL_DISPLAY_FLAG_ROTATES_WITH_CONTENT
                 | (1 << 8)   // VIRTUAL_DISPLAY_FLAG_DESTROY_CONTENT_ON_REMOVAL
                 | (1 << 9)   // VIRTUAL_DISPLAY_FLAG_SHOULD_SHOW_SYSTEM_DECORATIONS
-                | (1 << 10); // VIRTUAL_DISPLAY_FLAG_TRUSTED
+                | (1 << 10)  // VIRTUAL_DISPLAY_FLAG_TRUSTED
+                | (1 << 12); // VIRTUAL_DISPLAY_FLAG_ALWAYS_UNLOCKED
 
         Class<?> builderCls = Class.forName("android.hardware.display.VirtualDisplayConfig$Builder");
         Object builder = builderCls.getConstructor(String.class, int.class, int.class, int.class)
@@ -346,6 +356,47 @@ public final class RemoteDisplay {
             try { recorder.stop(); } catch (Throwable ignored) {}
             try { recorder.release(); } catch (Throwable ignored) {}
         }
+    }
+
+    // ==================== 4. Physical Screen Power OFF/ON (No-Sleep, scrcpy -S style) ====================
+
+    private static void setPhysicalScreenPower(boolean on) throws Exception {
+        int mode = on ? 2 /* POWER_MODE_NORMAL */ : 0 /* POWER_MODE_OFF */;
+        Class<?> scCls = Class.forName("android.view.SurfaceControl");
+        Method setPower = scCls.getMethod("setDisplayPowerMode", IBinder.class, int.class);
+
+        IBinder token = null;
+        // Path A: SurfaceControl.getPhysicalDisplayIds() + getPhysicalDisplayToken(long)
+        try {
+            long[] ids = (long[]) scCls.getMethod("getPhysicalDisplayIds").invoke(null);
+            if (ids != null && ids.length > 0) {
+                token = (IBinder) scCls.getMethod("getPhysicalDisplayToken", long.class).invoke(null, ids[0]);
+            }
+        } catch (Throwable ignored) {}
+
+        // Path B: SurfaceControl.getInternalDisplayToken()
+        if (token == null) {
+            try {
+                token = (IBinder) scCls.getMethod("getInternalDisplayToken").invoke(null);
+            } catch (Throwable ignored) {}
+        }
+
+        // Path C: Android 14/15+ DisplayControl in /system/framework/services.jar
+        if (token == null) {
+            try {
+                PathClassLoader loader = new PathClassLoader("/system/framework/services.jar", ClassLoader.getSystemClassLoader());
+                Class<?> dcCls = loader.loadClass("com.android.server.display.DisplayControl");
+                long[] ids = (long[]) dcCls.getMethod("getPhysicalDisplayIds").invoke(null);
+                if (ids != null && ids.length > 0) {
+                    token = (IBinder) dcCls.getMethod("getPhysicalDisplayToken", long.class).invoke(null, ids[0]);
+                }
+            } catch (Throwable ignored) {}
+        }
+
+        if (token == null) {
+            throw new IllegalStateException("Unable to acquire physical display token for SurfaceControl");
+        }
+        setPower.invoke(null, token, mode);
     }
 
     private static String jsonEsc(String s) {
