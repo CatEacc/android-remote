@@ -363,7 +363,8 @@
       box-shadow: var(--shadow-md);
       user-select: none;
       touch-action: none;
-      margin: auto 0;
+      margin: 4px auto;
+      flex-shrink: 0;
     }
     #screenImg, #screenCanvas {
       display: block;
@@ -451,20 +452,23 @@
     .app-grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-auto-rows: 84px;
       gap: 8px;
       overflow-y: auto;
       overflow-x: hidden;
       padding-right: 2px;
       flex: 1;
+      min-height: 0;
       align-content: start;
     }
     .app-tile {
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: flex-start;
-      gap: 7px;
-      padding: 10px 6px;
+      justify-content: center;
+      gap: 6px;
+      height: 84px;
+      padding: 8px 6px;
       border-radius: 14px;
       background: var(--card-soft);
       border: 1px solid transparent;
@@ -2007,6 +2011,7 @@
           } else {
             hub.classList.remove("open");
             stage.style.display = "flex";
+            if (byUser) startDeviceVideo();
           }
         }
       }
