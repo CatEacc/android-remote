@@ -7,18 +7,32 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <title>AR远控 — CatEacc 桌面工作台</title>
   <style>
+    @property --beam-angle {
+      syntax: "<angle>";
+      initial-value: 0deg;
+      inherits: false;
+    }
+    @keyframes arBeamSpin {
+      to { --beam-angle: 360deg; }
+    }
+    @keyframes arPulseRing {
+      0% { box-shadow: 0 0 0 0 rgba(255, 59, 29, 0.55); }
+      70% { box-shadow: 0 0 0 7px rgba(255, 59, 29, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(255, 59, 29, 0); }
+    }
+
     :root, html[data-theme="light"] {
       --bg: #f3f2ec;
       --dot-grid: rgba(20, 20, 20, 0.085);
-      --rail: rgba(245, 244, 240, 0.88);
-      --card: rgba(255, 255, 255, 0.82);
-      --card-soft: rgba(240, 239, 233, 0.85);
-      --surface: rgba(255, 255, 255, 0.76);
+      --rail: rgba(245, 244, 240, 0.86);
+      --card: rgba(255, 255, 255, 0.78);
+      --card-soft: rgba(240, 239, 233, 0.84);
+      --surface: rgba(255, 255, 255, 0.68);
       --surface-strong: rgba(255, 255, 255, 0.94);
-      --glass-dock: rgba(255, 255, 255, 0.72);
+      --glass-dock: rgba(255, 255, 255, 0.58);
       --border: rgba(20, 20, 20, 0.14);
       --border-hi: rgba(20, 20, 20, 0.28);
-      --hw-border: #141414;
+      --hw-border: rgba(20, 20, 20, 0.82);
       --text: #111111;
       --muted: #52524e;
       --dim: #787771;
@@ -31,26 +45,28 @@
       --ok-bg: rgba(22, 163, 74, 0.12);
       --warn: #b45309;
       --err: #ff3b1d;
-      --glow-border: rgba(255, 214, 0, 0.95);
-      --glow-border-mid: rgba(255, 59, 29, 0.35);
-      --glow-fill: rgba(255, 214, 0, 0.18);
+      --glow-border: rgba(20, 20, 20, 0.95);
+      --glow-border-mid: rgba(255, 214, 0, 0.72);
+      --glow-fill: rgba(255, 255, 255, 0.55);
+      --beam-hi: rgba(20, 20, 20, 0.75);
+      --beam-mid: rgba(255, 214, 0, 0.65);
       --shadow-sm: 0 4px 16px rgba(20, 20, 20, 0.06);
-      --shadow-md: 0 18px 44px rgba(20, 20, 20, 0.12);
+      --shadow-md: 0 18px 46px rgba(20, 20, 20, 0.13);
       --radius: 18px;
     }
 
     html[data-theme="dark"] {
-      --bg: #111214;
+      --bg: #0c0d10;
       --dot-grid: rgba(255, 255, 255, 0.065);
-      --rail: rgba(20, 21, 24, 0.88);
-      --card: rgba(28, 29, 34, 0.78);
-      --card-soft: rgba(36, 38, 45, 0.85);
-      --surface: rgba(26, 27, 32, 0.74);
-      --surface-strong: rgba(24, 25, 30, 0.94);
-      --glass-dock: rgba(24, 25, 30, 0.68);
-      --border: rgba(255, 255, 255, 0.12);
+      --rail: rgba(18, 19, 23, 0.84);
+      --card: rgba(26, 28, 34, 0.68);
+      --card-soft: rgba(36, 38, 46, 0.82);
+      --surface: rgba(24, 26, 32, 0.64);
+      --surface-strong: rgba(22, 24, 30, 0.94);
+      --glass-dock: rgba(22, 24, 30, 0.58);
+      --border: rgba(255, 255, 255, 0.11);
       --border-hi: rgba(255, 255, 255, 0.24);
-      --hw-border: rgba(255, 255, 255, 0.22);
+      --hw-border: rgba(255, 255, 255, 0.18);
       --text: #f4f3ee;
       --muted: #a1a1aa;
       --dim: #71717a;
@@ -63,11 +79,13 @@
       --ok-bg: rgba(74, 222, 128, 0.14);
       --warn: #ffd600;
       --err: #ff3b1d;
-      --glow-border: rgba(255, 214, 0, 0.92);
-      --glow-border-mid: rgba(255, 255, 255, 0.26);
-      --glow-fill: rgba(255, 214, 0, 0.13);
-      --shadow-sm: 0 6px 20px rgba(0, 0, 0, 0.35);
-      --shadow-md: 0 24px 56px rgba(0, 0, 0, 0.65);
+      --glow-border: rgba(255, 255, 255, 0.92);
+      --glow-border-mid: rgba(255, 255, 255, 0.28);
+      --glow-fill: rgba(255, 255, 255, 0.10);
+      --beam-hi: rgba(255, 255, 255, 0.85);
+      --beam-mid: rgba(255, 214, 0, 0.45);
+      --shadow-sm: 0 8px 24px rgba(0, 0, 0, 0.4);
+      --shadow-md: 0 26px 64px rgba(0, 0, 0, 0.68);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -83,28 +101,41 @@
       -webkit-font-smoothing: antialiased;
     }
 
-    /* CatEacc Portal Signature: Frosted Glass + Localized Cursor Hover Glow */
+    /* CatEacc Portal Signature: Living 3D Frosted Glass + Cursor Specular Sheen + Flowing Border Beam */
     .ar-glow {
       position: relative;
-      backdrop-filter: blur(20px) saturate(165%);
-      -webkit-backdrop-filter: blur(20px) saturate(165%);
-      transition: box-shadow 0.22s ease, border-color 0.22s ease, transform 0.14s ease;
+      backdrop-filter: blur(26px) saturate(175%);
+      -webkit-backdrop-filter: blur(26px) saturate(175%);
+      transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+      transform-style: preserve-3d;
+      will-change: transform;
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease, border-color 0.24s ease;
+      box-shadow: var(--shadow-md), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+    }
+    .ar-glow.tilting {
+      transition: box-shadow 0.18s ease, border-color 0.18s ease !important;
     }
     .ar-glow::before {
       content: "";
       position: absolute;
-      inset: 0;
+      inset: -1px;
       border-radius: inherit;
-      padding: 1.5px;
+      padding: 1.6px;
       pointer-events: none;
       z-index: 4;
-      opacity: 0;
-      background: radial-gradient(220px circle at var(--mx, 50%) var(--my, 50%), var(--glow-border), var(--glow-border-mid) 45%, transparent 72%);
+      opacity: 0.38;
+      background: conic-gradient(from var(--beam-angle), transparent 0deg, transparent 275deg, var(--beam-mid) 318deg, var(--beam-hi) 352deg, transparent 360deg);
+      animation: arBeamSpin 5.5s linear infinite;
       -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
       -webkit-mask-composite: xor;
       mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
       mask-composite: exclude;
       transition: opacity 0.24s ease;
+    }
+    .ar-glow:hover::before {
+      opacity: 1;
+      background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), var(--glow-border), var(--glow-border-mid) 45%, transparent 72%);
+      animation: none;
     }
     .ar-glow::after {
       content: "";
@@ -114,10 +145,9 @@
       pointer-events: none;
       z-index: 0;
       opacity: 0;
-      background: radial-gradient(280px circle at var(--mx, 50%) var(--my, 50%), var(--glow-fill), transparent 70%);
+      background: radial-gradient(300px circle at var(--mx, 50%) var(--my, 50%), var(--glow-fill), transparent 68%);
       transition: opacity 0.24s ease;
     }
-    .ar-glow:hover::before,
     .ar-glow:hover::after {
       opacity: 1;
     }
@@ -276,7 +306,7 @@
       border-color: #141414;
       box-shadow: 0 4px 0 rgba(20, 20, 20, 0.12);
     }
-    .rail-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--signal); flex-shrink: 0; }
+    .rail-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--signal); flex-shrink: 0; animation: arPulseRing 2.2s ease-out infinite; }
     .rail-dev.active .rail-dot { background: var(--signal); box-shadow: 0 0 0 2px rgba(255, 59, 29, 0.25); }
     .rail-dev-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -3202,14 +3232,37 @@
         renderRailDevices();
       };
 
-      // CatEacc signature localized cursor hover glow on frosted glass panels
+      // CatEacc signature: Living 3D Frosted Glass micro-tilt + localized cursor specular glow
+      let activeTiltEl = null;
       document.addEventListener("pointermove", (ev) => {
         const el = ev.target && ev.target.closest ? ev.target.closest(".ar-glow") : null;
+        if (activeTiltEl && activeTiltEl !== el) {
+          activeTiltEl.classList.remove("tilting");
+          activeTiltEl.style.setProperty("--rx", "0deg");
+          activeTiltEl.style.setProperty("--ry", "0deg");
+          activeTiltEl = null;
+        }
         if (!el) return;
         const r = el.getBoundingClientRect();
-        el.style.setProperty("--mx", `${ev.clientX - r.left}px`);
-        el.style.setProperty("--my", `${ev.clientY - r.top}px`);
+        const x = ev.clientX - r.left;
+        const y = ev.clientY - r.top;
+        el.style.setProperty("--mx", `${x}px`);
+        el.style.setProperty("--my", `${y}px`);
+        const nx = (x / Math.max(1, r.width)) - 0.5;
+        const ny = (y / Math.max(1, r.height)) - 0.5;
+        const maxDeg = el.classList.contains("hub-card") ? 3.6 : 2.2;
+        el.classList.add("tilting");
+        el.style.setProperty("--rx", `${(-ny * maxDeg * 2).toFixed(2)}deg`);
+        el.style.setProperty("--ry", `${(nx * maxDeg * 2).toFixed(2)}deg`);
+        activeTiltEl = el;
       }, { passive: true });
+      document.addEventListener("pointerleave", () => {
+        if (!activeTiltEl) return;
+        activeTiltEl.classList.remove("tilting");
+        activeTiltEl.style.setProperty("--rx", "0deg");
+        activeTiltEl.style.setProperty("--ry", "0deg");
+        activeTiltEl = null;
+      });
 
       // Trigger immediately via the patched function so remote high-latency clients always auto-enter stage
       refreshHealthAndDevices();
