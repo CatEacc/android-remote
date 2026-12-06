@@ -653,7 +653,8 @@
           <div class="hub-qr-box" id="hubShareQr">生成二维码中...</div>
           <div class="hub-status" id="hubShareUrl">正在获取局域网地址...</div>
           <div class="hub-btn-row">
-            <button class="primary" id="btnHubCopyUrl" type="button">复制直连链接</button>
+            <button class="primary" id="btnHubTunnel" type="button">开启公网免防火墙直连</button>
+            <button id="btnHubCopyUrl" type="button">复制直连链接</button>
           </div>
         </div>
       </div>
@@ -1992,16 +1993,62 @@
         } catch {
           $("hubAdbQr").textContent = "ADB 未就绪";
         }
-        // Right card: AR-Remote Share QR
+        // Right card: check public tunnel first, fallback to LAN share QR
+        await syncHubTunnelUi(true);
+      }
+
+      let tunnelPoll = null;
+      async function syncHubTunnelUi(loadLanFallback) {
         try {
-          const sh = await api("/api/share-qr");
-          lastShareUrl = sh.targetUrl || location.href;
-          $("hubShareQr").innerHTML = sh.svg || "URL 过长";
-          $("hubShareUrl").textContent = lastShareUrl;
-        } catch (e) {
-          $("hubShareQr").textContent = e.message;
+          const st = await api("/api/tunnel/status");
+          const btn = $("btnHubTunnel");
+          if (st.status === "running" && st.shareUrl) {
+            clearInterval(tunnelPoll);
+            lastShareUrl = st.shareUrl;
+            $("hubShareQr").innerHTML = st.svg || "URL 过长";
+            $("hubShareUrl").textContent = "公网加密直连已就绪 · 5G/免防火墙可扫";
+            btn.textContent = "关闭公网直连";
+            return;
+          }
+          if (st.status === "downloading" || st.status === "starting") {
+            $("hubShareUrl").textContent = st.message || "正在建立公网加密隧道...";
+            btn.textContent = "正在连接...";
+            return;
+          }
+          btn.textContent = "开启公网免防火墙直连";
+          if (st.status === "error") {
+            clearInterval(tunnelPoll);
+            $("hubShareUrl").textContent = "公网隧道异常: " + (st.message || "请重试");
+          }
+        } catch {}
+
+        if (loadLanFallback) {
+          try {
+            const sh = await api("/api/share-qr");
+            lastShareUrl = sh.targetUrl || location.href;
+            $("hubShareQr").innerHTML = sh.svg || "URL 过长";
+            $("hubShareUrl").textContent = lastShareUrl;
+          } catch (e) {
+            $("hubShareQr").textContent = e.message;
+          }
         }
       }
+
+      $("btnHubTunnel").onclick = async () => {
+        const cur = await api("/api/tunnel/status").catch(() => ({ status: "idle" }));
+        if (cur.status === "running" || cur.status === "starting" || cur.status === "downloading") {
+          clearInterval(tunnelPoll);
+          await api("/api/tunnel/stop", { method: "POST" });
+          await syncHubTunnelUi(true);
+          return;
+        }
+        $("hubShareQr").textContent = "正在建立加密隧道...";
+        $("hubShareUrl").textContent = "首次开启约需 5-15 秒下载官方 cloudflared...";
+        $("btnHubTunnel").textContent = "正在连接...";
+        await api("/api/tunnel/start", { method: "POST" });
+        clearInterval(tunnelPoll);
+        tunnelPoll = setInterval(() => syncHubTunnelUi(false), 1200);
+      };
 
       document.querySelectorAll(".rail-item[data-nav]").forEach((el) => {
         el.onclick = () => setNav(el.dataset.nav);
