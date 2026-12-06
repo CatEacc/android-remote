@@ -1,20 +1,24 @@
 package site.cateacc.androidremote;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -29,16 +33,18 @@ import java.net.URL;
 
 /**
  * Android Remote Unified App (Controller + Host in one APK).
- * - Home screen: Clean light card UI with 3-tab navigation (assets/home.html)
+ * - Home screen: Clean light card UI with 3-tab navigation & built-in QR scanner (assets/home.html)
  * - Controller mode: Zero-chrome fullscreen 60 FPS WebView with automatic token cookie
  * - Host mode: Starts/stops foreground HostTunnelService directly from the Host tab
  */
 public final class MainActivity extends Activity {
 
     private static final String PREFS = "ar_unified_prefs";
+    private static final int REQ_CAMERA = 101;
     private WebView webView;
     private Button btnHomePill;
     private boolean inRemoteMode = false;
+    private PermissionRequest pendingWebPermission = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -58,7 +64,20 @@ public final class MainActivity extends Activity {
         ws.setSupportZoom(false);
         webView.addJavascriptInterface(new Bridge(), "AndroidBridge");
         webView.setWebViewClient(new WebViewClient());
-        webView.setWebChromeClient(new WebChromeClient());
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(() -> {
+                    if (Build.VERSION.SDK_INT >= 23 &&
+                            checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                        pendingWebPermission = request;
+                        requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA);
+                    } else {
+                        request.grant(request.getResources());
+                    }
+                });
+            }
+        });
         root.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -84,6 +103,20 @@ public final class MainActivity extends Activity {
 
         setContentView(root);
         showHome();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_CAMERA && pendingWebPermission != null) {
+            PermissionRequest req = pendingWebPermission;
+            pendingWebPermission = null;
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                req.grant(req.getResources());
+            } else {
+                req.deny();
+            }
+        }
     }
 
     private void applySystemBars(boolean lightMode) {
@@ -133,6 +166,17 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void saveDevicesJson(String json) {
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("devices_json", json).apply();
+        }
+
+        @JavascriptInterface
+        public void openDevSettings() {
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
+                } catch (Throwable ignored) {
+                    try { startActivity(new Intent(Settings.ACTION_SETTINGS)); } catch (Throwable ignored2) {}
+                }
+            });
         }
 
         @JavascriptInterface
