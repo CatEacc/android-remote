@@ -14,10 +14,15 @@ import * as adb from "./adb.mjs";
 import { handleMcpRpc } from "./mcp.mjs";
 import { renderQrSvg } from "./qr.mjs";
 
+function parseCliArg(flag) {
+  const idx = process.argv.indexOf(flag);
+  return idx >= 0 && process.argv[idx + 1] ? process.argv[idx + 1] : "";
+}
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, "..", "web");
-const PORT = Number(process.env.PORT || 8787);
-const HOST = process.env.HOST || "127.0.0.1";
+const PORT = Number(parseCliArg("--port") || parseCliArg("-p") || process.env.PORT || 8787);
+const HOST = parseCliArg("--host") || process.env.HOST || "127.0.0.1";
 const AUTH_TOKEN = (process.env.ANDROID_REMOTE_TOKEN || "").trim();
 
 // ================= Built-in Interactive Demo Device (when no physical ADB device attached) =================
