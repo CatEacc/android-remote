@@ -635,6 +635,28 @@ const server = http.createServer(async (req, res) => {
     }
 
     // 4b. Windows Desktop remote screen & input endpoints (phone -> PC control)
+    if (req.method === "GET" && pathname === "/api/desktop/h264") {
+      if (!winDesktop.isWindowsDesktopSupported()) return sendJson(res, 400, { ok: false, error: "Windows only" });
+      const w = Math.min(1920, Math.max(640, Number(url.searchParams.get("w") || 1600)));
+      const fps = Math.min(60, Math.max(15, Number(url.searchParams.get("fps") || 60)));
+      const bitrate = Math.min(16_000_000, Math.max(1_000_000, Number(url.searchParams.get("bitrate") || 5_000_000)));
+      const stream = winDesktop.spawnDesktopH264({ maxWidth: w, fps, bitrate });
+      if (!stream) {
+        return sendJson(res, 503, { ok: false, error: "ffmpeg_downloading", message: "正在后台下载官方 ffmpeg 组件以开启 60FPS H.264 硬编..." });
+      }
+      res.writeHead(200, {
+        "Content-Type": "application/octet-stream",
+        "Cache-Control": "no-store",
+        "X-Accel-Buffering": "no",
+        "X-AR-Encoder": stream.encoder,
+      });
+      stream.child.stdout.pipe(res);
+      const cleanup = () => { try { stream.child.kill(); } catch {} };
+      req.on("close", cleanup);
+      res.on("close", cleanup);
+      stream.child.on("exit", () => { try { res.end(); } catch {} });
+      return;
+    }
     if (req.method === "GET" && pathname === "/api/desktop/frame") {
       if (!winDesktop.isWindowsDesktopSupported()) return sendJson(res, 400, { ok: false, error: "Windows only" });
       const w = Math.min(1920, Math.max(480, Number(url.searchParams.get("w") || 1280)));

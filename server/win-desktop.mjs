@@ -3,8 +3,14 @@
  * Zero-dependency Windows Desktop Remote Engine (screen stream + mouse/keyboard injection).
  * Uses built-in Windows PowerShell + in-memory C# (System.Drawing + user32.dll), 0 KB extra binaries.
  */
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
 import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __deskDir = path.dirname(fileURLToPath(import.meta.url));
+const DESK_BIN_DIR = path.resolve(__deskDir, "..", "bin");
 
 const HELPER_PS = `
 Add-Type -AssemblyName System.Drawing
@@ -316,6 +322,121 @@ export async function desktopTypeText(text) {
 export function warmupDesktopHelper() {
   if (!isWindowsDesktopSupported()) return;
   ensureHelper().catch(() => {});
+}
+
+// ================= Hardware H.264 60 FPS Desktop Streaming (NVENC / QSV / AMF / x264) =================
+let cachedFfmpegBin = "";
+let cachedEncoder = "";
+let ffmpegDownloadPromise = null;
+
+export function findFfmpegBinary() {
+  if (cachedFfmpegBin && fs.existsSync(cachedFfmpegBin)) return cachedFfmpegBin;
+  const local = path.join(DESK_BIN_DIR, process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg");
+  if (fs.existsSync(local) && fs.statSync(local).size > 5_000_000) {
+    cachedFfmpegBin = local;
+    return local;
+  }
+  const probe = spawnSync(process.platform === "win32" ? "where" : "which", ["ffmpeg"], {
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  if (probe.status === 0 && probe.stdout) {
+    const first = probe.stdout.split(/\r?\n/)[0].trim();
+    if (first && fs.existsSync(first)) {
+      cachedFfmpegBin = first;
+      return first;
+    }
+  }
+  return "";
+}
+
+export function ensureFfmpegInBackground() {
+  if (process.platform !== "win32") return Promise.resolve("");
+  const existing = findFfmpegBinary();
+  if (existing) return Promise.resolve(existing);
+  if (ffmpegDownloadPromise) return ffmpegDownloadPromise;
+
+  ffmpegDownloadPromise = (async () => {
+    try {
+      fs.mkdirSync(DESK_BIN_DIR, { recursive: true });
+      const zipPath = path.join(DESK_BIN_DIR, "ffmpeg-essentials.zip");
+      const url = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip";
+      const resp = await fetch(url, { redirect: "follow" });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      fs.writeFileSync(zipPath, Buffer.from(await resp.arrayBuffer()));
+      const ps = [
+        `Add-Type -AssemblyName System.IO.Compression.FileSystem`,
+        `$z = [System.IO.Compression.ZipFile]::OpenRead('${zipPath.replace(/'/g, "''")}')`,
+        `$e = $z.Entries | Where-Object { $_.FullName -like '*/bin/ffmpeg.exe' } | Select-Object -First 1`,
+        `if ($e) { [System.IO.Compression.ZipFileExtensions]::ExtractToFile($e, '${path.join(DESK_BIN_DIR, "ffmpeg.exe").replace(/'/g, "''")}', $true) }`,
+        `$z.Dispose()`,
+      ].join("; ");
+      spawnSync("powershell", ["-NoProfile", "-Command", ps], { windowsHide: true });
+      try { fs.unlinkSync(zipPath); } catch {}
+      return findFfmpegBinary();
+    } catch {
+      return "";
+    } finally {
+      ffmpegDownloadPromise = null;
+    }
+  })();
+  return ffmpegDownloadPromise;
+}
+
+function detectBestEncoder(ffmpegBin) {
+  if (cachedEncoder) return cachedEncoder;
+  // Probe hardware encoders with a 1-frame null encode to verify actual GPU driver support
+  const candidates = ["h264_nvenc", "h264_qsv", "h264_amf", "libx264"];
+  for (const enc of candidates) {
+    const test = spawnSync(
+      ffmpegBin,
+      ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=256x256:d=0.05", "-frames:v", "1", "-c:v", enc, "-f", "null", "-"],
+      { windowsHide: true, timeout: 4000 }
+    );
+    if (test.status === 0) {
+      cachedEncoder = enc;
+      return enc;
+    }
+  }
+  cachedEncoder = "libx264";
+  return cachedEncoder;
+}
+
+export function spawnDesktopH264({ maxWidth = 1600, fps = 60, bitrate = 5_000_000 } = {}) {
+  const bin = findFfmpegBinary();
+  if (!bin) {
+    ensureFfmpegInBackground();
+    return null;
+  }
+  const enc = detectBestEncoder(bin);
+  const w = Math.max(640, Math.min(1920, Math.floor(maxWidth / 2) * 2));
+  const rate = Math.max(15, Math.min(60, Number(fps) || 60));
+  const br = `${Math.round(Math.max(1_000_000, Math.min(16_000_000, bitrate)) / 1000)}k`;
+
+  const encArgs =
+    enc === "h264_nvenc"
+      ? ["-c:v", "h264_nvenc", "-preset", "p1", "-tune", "ull", "-rc", "cbr", "-zerolatency", "1", "-b:v", br, "-maxrate", br, "-bufsize", br, "-g", String(rate)]
+      : enc === "h264_qsv"
+      ? ["-c:v", "h264_qsv", "-preset", "veryfast", "-low_power", "1", "-b:v", br, "-g", String(rate)]
+      : enc === "h264_amf"
+      ? ["-c:v", "h264_amf", "-usage", "ultralowlatency", "-quality", "speed", "-b:v", br, "-g", String(rate)]
+      : ["-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-b:v", br, "-maxrate", br, "-bufsize", br, "-g", String(rate)];
+
+  const args = [
+    "-hide_banner",
+    "-loglevel", "error",
+    "-f", "gdigrab",
+    "-framerate", String(rate),
+    "-draw_mouse", "1",
+    "-i", "desktop",
+    "-vf", `scale='min(${w},iw)':-2,format=yuv420p`,
+    ...encArgs,
+    "-bf", "0",
+    "-f", "h264",
+    "pipe:1",
+  ];
+  const child = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+  return { child, encoder: enc };
 }
 
 export function shutdownDesktopHelper() {
