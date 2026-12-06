@@ -20,11 +20,14 @@ import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.Toast;
 
 import org.json.JSONObject;
 
@@ -40,6 +43,7 @@ import java.net.URL;
 public final class MainActivity extends Activity {
 
     private static final String PREFS = "ar_unified_prefs";
+    private static final String HOME_URL = "file:///android_asset/home.html";
     private static final int REQ_CAMERA = 101;
     private WebView webView;
     private Button btnHomePill;
@@ -63,7 +67,35 @@ public final class MainActivity extends Activity {
         ws.setLoadWithOverviewMode(true);
         ws.setSupportZoom(false);
         webView.addJavascriptInterface(new Bridge(), "AndroidBridge");
-        webView.setWebViewClient(new WebViewClient());
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                boolean isHome = (url == null || url.startsWith("file:///android_asset/"));
+                inRemoteMode = !isHome;
+                applySystemBars(isHome);
+                webView.setBackgroundColor(Color.parseColor(isHome ? "#F5F7FA" : "#06070B"));
+                btnHomePill.setVisibility(isHome ? View.GONE : View.VISIBLE);
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                super.onReceivedError(view, request, error);
+                if (request != null && request.isForMainFrame()) {
+                    String failedUrl = request.getUrl() != null ? request.getUrl().toString() : "";
+                    if (!failedUrl.startsWith("file:///android_asset/")) {
+                        runOnUiThread(() -> {
+                            Toast.makeText(
+                                    MainActivity.this,
+                                    "无法连接设备，请检查同一Wi-Fi及电脑防火墙是否放行端口",
+                                    Toast.LENGTH_LONG
+                            ).show();
+                            showHome();
+                        });
+                    }
+                }
+            }
+        });
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
@@ -81,15 +113,15 @@ public final class MainActivity extends Activity {
         root.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Floating pill visible only when controlling a remote device to return to APK Home
+        // Floating pill visible only when actually inside remote control page (placed mid-right so it never blocks bottom tabs)
         btnHomePill = new Button(this);
         btnHomePill.setText("返回首页");
         btnHomePill.setTextColor(Color.parseColor("#FFFFFF"));
-        btnHomePill.setTextSize(12f);
+        btnHomePill.setTextSize(11.5f);
         btnHomePill.setAllCaps(false);
-        btnHomePill.setPadding(dp(12), dp(5), dp(12), dp(5));
+        btnHomePill.setPadding(dp(11), dp(4), dp(11), dp(4));
         GradientDrawable gd = new GradientDrawable();
-        gd.setColor(Color.parseColor("#CC111827"));
+        gd.setColor(Color.parseColor("#B8111827"));
         gd.setCornerRadius(dp(999));
         gd.setStroke(dp(1), Color.parseColor("#475569"));
         btnHomePill.setBackground(gd);
@@ -97,8 +129,8 @@ public final class MainActivity extends Activity {
         btnHomePill.setOnClickListener(v -> showHome());
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM | Gravity.END);
-        lp.setMargins(0, 0, dp(12), dp(16));
+                Gravity.CENTER_VERTICAL | Gravity.END);
+        lp.setMargins(0, 0, dp(8), 0);
         root.addView(btnHomePill, lp);
 
         setContentView(root);
@@ -140,7 +172,7 @@ public final class MainActivity extends Activity {
         applySystemBars(true);
         webView.setBackgroundColor(Color.parseColor("#F5F7FA"));
         btnHomePill.setVisibility(View.GONE);
-        webView.loadUrl("file:///android_asset/home.html");
+        webView.loadUrl(HOME_URL);
     }
 
     @Override
@@ -224,10 +256,7 @@ public final class MainActivity extends Activity {
                     cm.setCookie(url, "ar_token=" + token.trim() + "; Path=/");
                     cm.flush();
                 }
-                inRemoteMode = true;
-                applySystemBars(false);
-                webView.setBackgroundColor(Color.parseColor("#06070B"));
-                btnHomePill.setVisibility(View.VISIBLE);
+                Toast.makeText(MainActivity.this, "正在连接 " + url + " ...", Toast.LENGTH_SHORT).show();
                 webView.loadUrl(url);
             });
         }
