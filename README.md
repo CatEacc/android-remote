@@ -1,53 +1,34 @@
 # android-remote
 
-**100% 原创极简 Android 真机远程矩阵 + AI Phone-Use MCP 控制平台**
+零第三方依赖的开源 Android 远程操控面板 + 手机音频转发 + 原生应用抽屉 + 内置 AI Phone-Use MCP Server（Apache-2.0）。
 
-> 零第三方 npm 依赖（纯 Node.js 20+）· 单套暗黑钛金 Web 控制台通吃 Windows / macOS / iOS / Android · 原生内置标准 MCP Server（支持 Claude Code / Cursor / Antigravity）· 支持 USB ADB / 无线 ADB / 锁屏虚拟屏扩展。
+## 核心特性
 
----
+- **60 FPS 硬件 H.264 投屏**：基于手机原生硬件编码与浏览器 WebCodecs `VideoDecoder`，无需安装任何手机 APK 或 FFmpeg，低延迟流畅操控。
+- **原生扫码无线配对**：内置零依赖二维码生成器 + `adb mdns` 自动发现，手机开启 `无线调试 -> 使用二维码配对设备` 一扫即连，支持局域网已配对设备一键直连。
+- **48kHz 立体声实时转发**：免 Root 采集手机系统媒体音频，通过浏览器 Web Audio API 实时播放，一键开关。
+- **仅熄灭实体屏（不休眠不断连）**：通过底层 `SurfaceControl` 关闭实体 OLED 屏幕供电，手机全黑省电防偷窥，电脑端保持 60 FPS 操控且无线不断连。
+- **真实 App 图标与中文名抽屉**：左侧可收起 3 列应用抽屉，通过轻量 `android-remote-agent.dex` 实时读取手机全部已安装应用的高清 PNG 图标与本地化名称，支持实时搜索一键启动。
+- **自然桌面交互**：支持鼠标滚轮平滑翻页、右键返回、长按选字复制（`>= 420ms`），以及电脑物理键盘直连手机原生输入法（兼容中文联想与防风控）。
+- **内置 AI MCP Server (`POST /mcp`)**：开箱即用暴露 `list_devices`、`screenshot`、`tap`、`swipe`、`type_text`、`press_key`、`list_apps`、`launch_app` 8 个标准工具，可直接接入 Claude Code、Cursor、Antigravity 等 AI 客户端。
 
-## 架构概览
+## 快速开始
 
-```text
-+-------------------------------------------------------------------+
-|  控制端（任意设备浏览器 / AI Agent）                               |
-|  - Web 多机矩阵面板 (Windows / macOS / iOS / Android)              |
-|  - AI MCP 客户端 (Claude / Antigravity / Cursor -> POST /mcp)     |
-+---------------------------------+---------------------------------+
-                                  | HTTP / SSE / JSON-RPC 2.0
-                                  v
-+-------------------------------------------------------------------+
-|  android-remote Server (Node.js 零依赖, 可跑本机或 CN2 GIA VPS)          |
-|  - 多机设备管理 & 实时画面帧流                                     |
-|  - 内置标准 MCP Server (8 个 Phone-Use 工具)                       |
-|  - USB ADB / 无线 ADB 配对与直连驱动                               |
-+---------------------------------+---------------------------------+
-                                  | ADB (USB / Wi-Fi) / Reverse Tunnel
-                                  v
-+-------------------------------------------------------------------+
-|  Android 真机矩阵 (Android 11+ / 通用 AOSP 与主流定制系统)         |
-|  - 支持普通屏幕实时控制 & 锁屏后台独立 VirtualDisplay 虚拟屏        |
-+-------------------------------------------------------------------+
-```
+需要 **Node.js 20+**（零 `npm install` 依赖）。
 
-## 快速启动（本地 / VPS）
+1. 安装 Google 官方 `adb`（Windows 一键拉取到 `./bin/`）：
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts/setup-adb.ps1
+   ```
+2. 下载 GitHub Actions 编译的 `android-remote-agent.dex` 放到 `./bin/android-remote-agent.dex`（用于真实应用图标、音频转发与仅息屏）。
+3. 启动服务：
+   ```bash
+   npm start
+   ```
+4. 浏览器打开 `http://127.0.0.1:8787`（默认仅绑定本机 `127.0.0.1`，外网无法访问；如需远程鉴权可设置环境变量 `ANDROID_REMOTE_TOKEN`）。
 
-```bash
-cd android-remote
-npm start
-```
+## MCP 接入配置
 
-启动后浏览器打开：`http://127.0.0.1:8787`
-
-- 未连接真机时会自动开启 **Demo 模拟设备**，可直接体验暗黑钛金多机矩阵、点击/滑动交互与 MCP 工具调用。
-- 连接真实安卓机（Android 11+）：
-  1. 手机开启 **开发者选项 -> USB 调试**（以及 **无线调试**、**USB 调试（安全设置）**）。
-  2. 将 Google 官方 `platform-tools` 中的 `adb` 加入 `PATH`（或放到项目根目录 `bin/adb.exe`）。
-  3. 插上 USB 数据线，或在 Web 面板右上角点 **「无线 ADB 配对」** 输入手机配对码即可秒连。
-
-## MCP 接入配置（Claude Code / Antigravity / Cursor）
-
-### 方式 A：Streamable HTTP（推荐，支持远程 VPS）
 ```json
 {
   "mcpServers": {
@@ -58,31 +39,6 @@ npm start
 }
 ```
 
-### 方式 B：Stdio 本地模式
-```json
-{
-  "mcpServers": {
-    "android-remote": {
-      "command": "node",
-      "args": ["C:/Users/1/.gemini/antigravity/scratch/android-remote/server/mcp-stdio.mjs"],
-      "env": {
-        "ANDROID_REMOTE_URL": "http://127.0.0.1:8787"
-      }
-    }
-  }
-}
-```
-
-### 内置 MCP 工具列表
-- `list_devices`：列出所有在线安卓真机（含型号、分辨率、连接方式、虚拟屏 ID）
-- `screenshot`：截取指定设备当前画面（返回 Base64 PNG 供视觉大模型直接看屏）
-- `tap`：点击屏幕指定坐标 `(x, y)`
-- `swipe`：执行滑动手势 `(x1, y1) -> (x2, y2)`
-- `type_text`：向当前焦点输入框输入文本
-- `press_key`：发送系统按键（`HOME` / `BACK` / `ENTER` / `APP_SWITCH` / `WAKEUP`）
-- `list_apps`：列出已安装的第三方应用包名
-- `launch_app`：通过包名直接启动指定应用
-
-## License
+## 开源协议
 
 Apache License 2.0
