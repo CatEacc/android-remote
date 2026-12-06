@@ -1,10 +1,10 @@
 # android-remote
 
 <p align="left">
-  <a href="https://github.com/CatEacc/android-remote/releases/latest"><img src="https://img.shields.io/github/v/release/CatEacc/android-remote?style=flat-square&color=18181b" alt="Release" /></a>
-  <img src="https://img.shields.io/badge/Node.js-20%2B-18181b?style=flat-square" alt="Node.js 20+" />
-  <img src="https://img.shields.io/badge/Dependencies-Zero-18181b?style=flat-square" alt="Zero Dependencies" />
-  <a href="https://github.com/CatEacc/android-remote/blob/main/LICENSE"><img src="https://img.shields.io/github/license/CatEacc/android-remote?style=flat-square&color=18181b" alt="License" /></a>
+  <a href="https://github.com/CatEacc/android-remote/releases/latest"><img src="https://img.shields.io/github/v/release/CatEacc/android-remote?style=flat-square&color=0969da" alt="Release" /></a>
+  <img src="https://img.shields.io/badge/Node.js-20%2B-2da44e?style=flat-square" alt="Node.js 20+" />
+  <img src="https://img.shields.io/badge/Dependencies-Zero-0e75b6?style=flat-square" alt="Zero Dependencies" />
+  <a href="https://github.com/CatEacc/android-remote/blob/main/LICENSE"><img src="https://img.shields.io/github/license/CatEacc/android-remote?style=flat-square&color=8250df" alt="License" /></a>
 </p>
 
 **零第三方依赖、免装手机 APK 的开源 Android 浏览器远控与 AI Phone-Use MCP 平台。**
@@ -28,7 +28,25 @@
 
 ---
 
-## 快速开始（3 步上手）
+## 一键安装启动（免 Git / 自动配好 ADB 与 DEX）
+
+**Windows（PowerShell 一行搞定）：**
+
+```powershell
+irm https://raw.githubusercontent.com/CatEacc/android-remote/main/install.ps1 | iex
+```
+
+**Linux / macOS（一行搞定）：**
+
+```bash
+bash <(curl -Ls https://raw.githubusercontent.com/CatEacc/android-remote/main/install.sh)
+```
+
+> 自动拉取项目代码、官方 `adb`、云端编译版 `android-remote-agent.dex` 并直接启动控制台（如需自定义端口，运行前设置 `PORT=9000` 或启动时加 `--port 9000`）。
+
+---
+
+## 手动部署（3 步上手）
 
 前置要求：**Node.js 20+**（无需 `npm install`，零第三方依赖）。
 
