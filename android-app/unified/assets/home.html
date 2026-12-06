@@ -738,7 +738,10 @@
       width: 100%;
       height: 100%;
       object-fit: cover;
+      opacity: 0;
+      transition: opacity 0.18s ease;
     }
+    .scan-video.ready { opacity: 1; }
     .scan-ui {
       position: relative;
       z-index: 2;
@@ -913,7 +916,7 @@
       </section>
 
       <section class="info-card">
-        <div class="info-row"><span>应用版本</span><span>AR远控 v1.0.5</span></div>
+        <div class="info-row"><span>应用版本</span><span>AR远控 v1.0.6</span></div>
         <div class="info-row"><span>作者维护</span><span>猫e/acc (CatEacc)</span></div>
         <div class="info-row"><span>开源地址</span><span>github.com/CatEacc/android-remote</span></div>
         <div class="info-row"><span>交流频道</span><span>t.me/CatCryptoMaster</span></div>
@@ -1015,7 +1018,7 @@
 
   <!-- Fullscreen Camera QR Scanner -->
   <div class="scan-overlay" id="scanOverlay">
-    <video class="scan-video" id="scanVideo" playsinline muted></video>
+    <video class="scan-video" id="scanVideo" playsinline muted autoplay poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
     <div class="scan-ui">
       <div class="scan-top">
         <span style="font-size:16px;font-weight:700;">扫一扫连接</span>
@@ -1371,6 +1374,7 @@
     function stopScanner() {
       scanActive = false;
       $("scanOverlay").classList.remove("open");
+      $("scanVideo").classList.remove("ready");
       if (scanStream) {
         scanStream.getTracks().forEach((t) => t.stop());
         scanStream = null;
@@ -1411,8 +1415,10 @@
           audio: false
         });
         const video = $("scanVideo");
+        video.classList.remove("ready");
         video.srcObject = scanStream;
         await video.play();
+        video.classList.add("ready");
         $("scanHint").textContent = "对准电脑网页顶部的「手机扫码控」二维码";
         const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
         scanActive = true;
