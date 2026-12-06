@@ -1980,8 +1980,10 @@
       }
 
       let activeNav = "stage";
-      function setNav(nav) {
+      let userPinnedConnect = false;
+      function setNav(nav, byUser = false) {
         activeNav = nav;
+        if (byUser) userPinnedConnect = (nav === "connect");
         document.querySelectorAll(".rail-item[data-nav]").forEach((el) => {
           el.classList.toggle("active", el.dataset.nav === nav);
         });
@@ -2085,7 +2087,7 @@
       };
 
       document.querySelectorAll(".rail-item[data-nav]").forEach((el) => {
-        el.onclick = () => setNav(el.dataset.nav);
+        el.onclick = () => setNav(el.dataset.nav, true);
       });
 
       $("railAppsBtn").onclick = () => $("btnLeftDrawer").click();
@@ -2093,10 +2095,11 @@
       $("btnExitControl").onclick = () => {
         try { stopH264Stream(); } catch {}
         try { stopAudioStream(); } catch {}
-        setNav("connect");
+        setNav("connect", true);
         log("已退出当前设备控制");
       };
       $("btnHubUsbRefresh").onclick = async () => {
+        userPinnedConnect = false;
         activeNav = "stage";
         await refreshHealthAndDevices();
       };
@@ -2136,7 +2139,7 @@
           };
           box.appendChild(b);
         });
-        if (activeNav === "stage") setNav("stage");
+        if (!userPinnedConnect) setNav("stage", false);
       }
 
       const origRefresh = refreshHealthAndDevices;
@@ -2145,10 +2148,8 @@
         renderRailDevices();
       };
 
-      setTimeout(() => {
-        renderRailDevices();
-        setNav("stage");
-      }, 250);
+      // Trigger immediately via the patched function so remote high-latency clients always auto-enter stage
+      refreshHealthAndDevices();
     })();
   </script>
 </body>
