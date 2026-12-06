@@ -133,8 +133,59 @@ public static class WinDeskHelper {
         mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, UIntPtr.Zero);
     }
 
-    public static void Scroll(int x, int y, int delta) {
+    [DllImport("user32.dll")] static extern bool LockWorkStation();
+
+    [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IAudioEndpointVolume {
+        int RegisterControlChangeNotify(IntPtr pNotify);
+        int UnregisterControlChangeNotify(IntPtr pNotify);
+        int GetChannelCount(out uint pnChannelCount);
+        int SetMasterVolumeLevel(float fLevelDB, ref Guid pguidEventContext);
+        int SetMasterVolumeLevelScalar(float fLevel, ref Guid pguidEventContext);
+        int GetMasterVolumeLevel(out float pfLevelDB);
+        int GetMasterVolumeLevelScalar(out float pfLevel);
+        int SetChannelVolumeLevel(uint nChannel, float fLevelDB, ref Guid pguidEventContext);
+        int SetChannelVolumeLevelScalar(uint nChannel, float fLevel, ref Guid pguidEventContext);
+        int GetChannelVolumeLevel(uint nChannel, out float pfLevelDB);
+        int GetChannelVolumeLevelScalar(uint nChannel, out float pfLevel);
+        int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, ref Guid pguidEventContext);
+        int GetMute(out bool pbMute);
+    }
+    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMMDevice {
+        int Activate(ref Guid id, int clsCtx, IntPtr activationParams, [MarshalAs(UnmanagedType.IUnknown)] out object interfacePointer);
+    }
+    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMMDeviceEnumerator {
+        int EnumAudioEndpoints(int dataFlow, int stateMask, out IntPtr devices);
+        int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice endpoint);
+    }
+    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumerator {}
+
+    public static void Move(int x, int y) {
         SetCursorPos(x, y);
+    }
+
+    public static void SetMute(bool mute) {
+        try {
+            var enumerator = (IMMDeviceEnumerator)(new MMDeviceEnumerator());
+            IMMDevice dev;
+            enumerator.GetDefaultAudioEndpoint(0, 1, out dev);
+            Guid iid = typeof(IAudioEndpointVolume).GUID;
+            object o;
+            dev.Activate(ref iid, 23, IntPtr.Zero, out o);
+            var vol = (IAudioEndpointVolume)o;
+            Guid ctx = Guid.Empty;
+            vol.SetMute(mute, ref ctx);
+        } catch {}
+    }
+
+    public static void LockScreen() {
+        try { LockWorkStation(); } catch {}
+    }
+
+    public static void Scroll(int x, int y, int delta) {
+        if (x >= 0 && y >= 0) SetCursorPos(x, y);
         mouse_event(MOUSEEVENTF_WHEEL, 0, 0, delta, UIntPtr.Zero);
     }
 
@@ -179,6 +230,21 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
             [WinDeskHelper]::Drag([int]$parts[1], [int]$parts[2], [int]$parts[3], [int]$parts[4])
             [Console]::Out.WriteLine("OK")
             [Console]::Out.Flush()
+        } elseif ($cmd -eq "MOVE") {
+            [WinDeskHelper]::Move([int]$parts[1], [int]$parts[2])
+            [Console]::Out.WriteLine("OK")
+            [Console]::Out.Flush()
+        } elseif ($cmd -eq "COMBO") {
+            $hexList = $parts[1] -split ','
+            $bytes = New-Object byte[] $hexList.Length
+            for ($i = 0; $i -lt $hexList.Length; $i++) { $bytes[$i] = [byte]([int]$hexList[$i]) }
+            [WinDeskHelper]::PressCombo($bytes)
+            [Console]::Out.WriteLine("OK")
+            [Console]::Out.Flush()
+        } elseif ($cmd -eq "MUTE") {
+            [WinDeskHelper]::SetMute($parts[1] -eq "1")
+            [Console]::Out.WriteLine("OK")
+            [Console]::Out.Flush()
         } elseif ($cmd -eq "SCROLL") {
             [WinDeskHelper]::Scroll([int]$parts[1], [int]$parts[2], [int]$parts[3])
             [Console]::Out.WriteLine("OK")
@@ -193,7 +259,7 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
             elseif ($k -eq "ESC") { [WinDeskHelper]::PressCombo([byte[]]@(0x1B)) }
             elseif ($k -eq "WIN") { [WinDeskHelper]::PressCombo([byte[]]@(0x5B)) }
             elseif ($k -eq "TASKMGR") { [WinDeskHelper]::PressCombo([byte[]]@(0x11, 0x10, 0x1B)) }
-            elseif ($k -eq "LOCK") { [WinDeskHelper]::PressCombo([byte[]]@(0x5B, 0x4C)) }
+            elseif ($k -eq "LOCK") { [WinDeskHelper]::LockScreen() }
             [Console]::Out.WriteLine("OK")
             [Console]::Out.Flush()
         } elseif ($cmd -eq "TEXT") {
@@ -302,12 +368,57 @@ export async function desktopClick(x, y, { right = false, dbl = false } = {}) {
   await sendCommand(`CLICK ${Math.round(x)} ${Math.round(y)} ${right ? 1 : 0} ${dbl ? 1 : 0}`);
 }
 
+export async function desktopMove(x, y) {
+  await sendCommand(`MOVE ${Math.round(x)} ${Math.round(y)}`);
+}
+
 export async function desktopDrag(x1, y1, x2, y2) {
   await sendCommand(`DRAG ${Math.round(x1)} ${Math.round(y1)} ${Math.round(x2)} ${Math.round(y2)}`);
 }
 
 export async function desktopScroll(x, y, delta) {
   await sendCommand(`SCROLL ${Math.round(x)} ${Math.round(y)} ${Math.round(delta)}`);
+}
+
+const VK_MAP = {
+  CTRL: 0x11, SHIFT: 0x10, ALT: 0x12, WIN: 0x5B,
+  ESC: 0x1B, TAB: 0x09, ENTER: 0x0D, BACKSPACE: 0x08, SPACE: 0x20,
+  CAPS: 0x14, INS: 0x2D, DEL: 0x2E, HOME: 0x24, END: 0x23, PGUP: 0x21, PGDN: 0x22,
+  LEFT: 0x25, UP: 0x26, RIGHT: 0x27, DOWN: 0x28,
+  F1: 0x70, F2: 0x71, F3: 0x72, F4: 0x73, F5: 0x74, F6: 0x75,
+  F7: 0x76, F8: 0x77, F9: 0x78, F10: 0x79, F11: 0x7A, F12: 0x7B,
+  MINUS: 0xBD, EQUAL: 0xBB, LBRACKET: 0xDB, RBRACKET: 0xDD,
+  BACKSLASH: 0xDC, SEMICOLON: 0xBA, QUOTE: 0xDE, COMMA: 0xBC, PERIOD: 0xBE, SLASH: 0xBF, GRAVE: 0xC0,
+};
+
+export async function desktopCombo(keys = []) {
+  const vks = [];
+  for (const raw of keys) {
+    const k = String(raw || "").trim().toUpperCase();
+    if (!k) continue;
+    if (VK_MAP[k] !== undefined) {
+      vks.push(VK_MAP[k]);
+    } else if (/^[A-Z0-9]$/.test(k)) {
+      vks.push(k.charCodeAt(0));
+    }
+  }
+  if (!vks.length) return;
+  await sendCommand(`COMBO ${vks.join(",")}`);
+}
+
+export async function desktopSetMute(mute) {
+  await sendCommand(`MUTE ${mute ? 1 : 0}`);
+}
+
+export async function desktopPower(action) {
+  const a = String(action || "").toLowerCase();
+  if (a === "lock") {
+    await sendCommand("KEY LOCK");
+  } else if (a === "restart") {
+    spawn("shutdown", ["/r", "/t", "2"], { windowsHide: true });
+  } else if (a === "shutdown") {
+    spawn("shutdown", ["/s", "/t", "2"], { windowsHide: true });
+  }
 }
 
 export async function desktopKey(name) {
