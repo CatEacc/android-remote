@@ -7,14 +7,13 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
@@ -26,19 +25,20 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
 /**
  * Android Remote Unified App (Controller + Host in one APK).
- * - Home screen: Clean light card UI with 3-tab navigation & built-in QR scanner (assets/home.html)
- * - Controller mode: Zero-chrome fullscreen 60 FPS WebView with automatic token cookie
+ * - Home screen: Clean light 3-tab UI with built-in QR scanner (assets/home.html)
+ * - Controller mode: Zero-chrome fullscreen WebView with auto-landscape immersive mode for Windows Desktop
  * - Host mode: Starts/stops foreground HostTunnelService directly from the Host tab
  */
 public final class MainActivity extends Activity {
@@ -47,7 +47,6 @@ public final class MainActivity extends Activity {
     private static final String HOME_URL = "file:///android_asset/home.html";
     private static final int REQ_CAMERA = 101;
     private WebView webView;
-    private Button btnHomePill;
     private boolean inRemoteMode = false;
     private boolean lastLoadFailed = false;
     private PermissionRequest pendingWebPermission = null;
@@ -73,12 +72,9 @@ public final class MainActivity extends Activity {
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 super.onPageStarted(view, url, favicon);
+                lastLoadFailed = false;
                 if (url != null && url.startsWith("file:///android_asset/")) {
-                    lastLoadFailed = false;
                     inRemoteMode = false;
-                    btnHomePill.setVisibility(View.GONE);
-                } else {
-                    lastLoadFailed = false;
                 }
             }
 
@@ -88,14 +84,13 @@ public final class MainActivity extends Activity {
                 boolean isHome = (url == null || url.startsWith("file:///android_asset/"));
                 if (isHome || lastLoadFailed) {
                     inRemoteMode = false;
-                    applySystemBars(true);
+                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                    applySystemBars(true, false);
                     webView.setBackgroundColor(Color.parseColor("#F5F7FA"));
-                    btnHomePill.setVisibility(View.GONE);
                 } else {
                     inRemoteMode = true;
-                    applySystemBars(false);
+                    applySystemBars(false, false);
                     webView.setBackgroundColor(Color.parseColor("#06070B"));
-                    btnHomePill.setVisibility(View.VISIBLE);
                 }
             }
 
@@ -107,10 +102,9 @@ public final class MainActivity extends Activity {
                     if (!failedUrl.startsWith("file:///android_asset/")) {
                         lastLoadFailed = true;
                         runOnUiThread(() -> {
-                            btnHomePill.setVisibility(View.GONE);
                             Toast.makeText(
                                     MainActivity.this,
-                                    "无法连接设备，请检查网络或使用公网直连扫码",
+                                    "无法连接设备，请检查网络或重新扫码",
                                     Toast.LENGTH_LONG
                             ).show();
                             showHome();
@@ -141,26 +135,6 @@ public final class MainActivity extends Activity {
         root.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Floating pill visible only when actually inside remote control page (placed mid-right so it never blocks bottom tabs)
-        btnHomePill = new Button(this);
-        btnHomePill.setText("返回首页");
-        btnHomePill.setTextColor(Color.parseColor("#FFFFFF"));
-        btnHomePill.setTextSize(11.5f);
-        btnHomePill.setAllCaps(false);
-        btnHomePill.setPadding(dp(11), dp(4), dp(11), dp(4));
-        GradientDrawable gd = new GradientDrawable();
-        gd.setColor(Color.parseColor("#B8111827"));
-        gd.setCornerRadius(dp(999));
-        gd.setStroke(dp(1), Color.parseColor("#475569"));
-        btnHomePill.setBackground(gd);
-        btnHomePill.setVisibility(View.GONE);
-        btnHomePill.setOnClickListener(v -> showHome());
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER_VERTICAL | Gravity.END);
-        lp.setMargins(0, 0, dp(8), 0);
-        root.addView(btnHomePill, lp);
-
         setContentView(root);
         showHome();
     }
@@ -179,8 +153,21 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void applySystemBars(boolean lightMode) {
+    private void applySystemBars(boolean lightMode, boolean immersiveFullscreen) {
         if (Build.VERSION.SDK_INT < 21) return;
+        if (immersiveFullscreen) {
+            getWindow().setStatusBarColor(Color.parseColor("#000000"));
+            getWindow().setNavigationBarColor(Color.parseColor("#000000"));
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_FULLSCREEN
+            );
+            return;
+        }
         if (lightMode) {
             getWindow().setStatusBarColor(Color.parseColor("#F5F7FA"));
             getWindow().setNavigationBarColor(Color.parseColor("#FFFFFF"));
@@ -197,24 +184,19 @@ public final class MainActivity extends Activity {
 
     private void showHome() {
         inRemoteMode = false;
-        applySystemBars(true);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        applySystemBars(true, false);
         webView.setBackgroundColor(Color.parseColor("#F5F7FA"));
-        btnHomePill.setVisibility(View.GONE);
         webView.loadUrl(HOME_URL);
     }
 
     @Override
     public void onBackPressed() {
         if (inRemoteMode) {
-            if (webView.canGoBack()) webView.goBack();
-            else showHome();
+            showHome();
             return;
         }
         super.onBackPressed();
-    }
-
-    private int dp(int v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
     final class Bridge {
@@ -226,6 +208,24 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void saveDevicesJson(String json) {
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("devices_json", json).apply();
+        }
+
+        @JavascriptInterface
+        public void exitRemote() {
+            runOnUiThread(() -> showHome());
+        }
+
+        @JavascriptInterface
+        public void setImmersiveLandscape(boolean enable) {
+            runOnUiThread(() -> {
+                if (enable) {
+                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                    applySystemBars(false, true);
+                } else {
+                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                    applySystemBars(!inRemoteMode, false);
+                }
+            });
         }
 
         @JavascriptInterface
@@ -256,20 +256,45 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface
         public boolean probeOnline(String baseUrl) {
+            try {
+                JSONObject info = new JSONObject(probeDeviceInfo(baseUrl, ""));
+                return info.optBoolean("online", false);
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public String probeDeviceInfo(String baseUrl, String token) {
             HttpURLConnection conn = null;
             try {
                 String clean = baseUrl == null ? "" : baseUrl.trim();
                 while (clean.endsWith("/")) clean = clean.substring(0, clean.length() - 1);
-                if (clean.isEmpty()) return false;
+                if (clean.isEmpty()) return "{\"online\":false}";
                 URL u = new URL(clean + "/api/health");
                 conn = (HttpURLConnection) u.openConnection();
-                conn.setConnectTimeout(1500);
-                conn.setReadTimeout(1500);
+                conn.setConnectTimeout(1800);
+                conn.setReadTimeout(1800);
                 conn.setRequestMethod("GET");
+                if (token != null && !token.trim().isEmpty()) {
+                    conn.setRequestProperty("Authorization", "Bearer " + token.trim());
+                }
                 int code = conn.getResponseCode();
-                return code >= 200 && code < 500;
+                if (code >= 200 && code < 300) {
+                    BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
+                    StringBuilder sb = new StringBuilder();
+                    String line;
+                    while ((line = br.readLine()) != null) sb.append(line);
+                    br.close();
+                    JSONObject body = new JSONObject(sb.toString());
+                    return new JSONObject()
+                            .put("online", true)
+                            .put("hostname", body.optString("hostname", ""))
+                            .toString();
+                }
+                return new JSONObject().put("online", code >= 200 && code < 500).put("hostname", "").toString();
             } catch (Throwable ignored) {
-                return false;
+                return "{\"online\":false}";
             } finally {
                 if (conn != null) conn.disconnect();
             }
@@ -284,7 +309,6 @@ public final class MainActivity extends Activity {
                     cm.setCookie(url, "ar_token=" + token.trim() + "; Path=/");
                     cm.flush();
                 }
-                Toast.makeText(MainActivity.this, "正在连接 " + url + " ...", Toast.LENGTH_SHORT).show();
                 webView.loadUrl(url);
             });
         }
