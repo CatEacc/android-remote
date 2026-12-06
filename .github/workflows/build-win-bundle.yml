@@ -3,6 +3,7 @@ name: Build Windows Zero-Install Bundle
 on:
   push:
     paths:
+      - "desktop/**"
       - "server/**"
       - "web/**"
       - "relay/**"
@@ -15,43 +16,62 @@ permissions:
 
 jobs:
   build-win-zip:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Assemble android-remote-win-x64.zip (Node + ADB + DEX + One-Click BAT)
+      - name: Compile native AR远控.exe (WebView2) & assemble android-remote-win-x64.zip
+        shell: pwsh
         run: |
-          set -euo pipefail
-          NODE_VER="v22.14.0"
-          WORK="build/android-remote-win-x64"
-          mkdir -p "$WORK/bin" build/tmp build/out
+          $ErrorActionPreference = "Stop"
+          $NODE_VER = "v22.14.0"
+          $WORK = "build/android-remote-win-x64"
+          New-Item -ItemType Directory -Force -Path "$WORK/bin", "$WORK/scripts", "build/tmp", "build/out" | Out-Null
 
-          # 1. Copy app files and enforce Windows CRLF on launcher .bat
-          cp -r server web relay docs package.json README.md LICENSE "$WORK/"
-          mkdir -p "$WORK/scripts"
-          cp scripts/win-launcher.mjs scripts/win-tray.ps1 scripts/ar.ico "$WORK/scripts/"
-          sed 's/\r$//; s/$/\r/' scripts/start-win.bat > "$WORK/双击启动_AR远控.bat"
-          sed 's/\r$//; s/$/\r/' scripts/start-tray.vbs > "$WORK/AR远控_托盘无黑框.vbs"
+          # 1. Copy core app files
+          Copy-Item -Recurse -Force server, web, relay, docs, package.json, README.md, LICENSE "$WORK/"
+          Copy-Item -Force scripts/win-launcher.mjs, scripts/win-tray.ps1, scripts/ar.ico "$WORK/scripts/"
+          (Get-Content -Raw scripts/start-win.bat) -replace "`r?`n", "`r`n" | Set-Content -NoNewline -Encoding Ascii "$WORK/双击启动_AR远控.bat"
 
-          # 2. Download portable Windows x64 node.exe
-          curl -fsSL "https://nodejs.org/dist/${NODE_VER}/node-${NODE_VER}-win-x64.zip" -o build/tmp/node.zip
-          unzip -q -j build/tmp/node.zip "node-${NODE_VER}-win-x64/node.exe" -d "$WORK/bin"
+          # 2. Download official Microsoft.Web.WebView2 NuGet package and extract x64 runtime DLLs into bin/
+          curl.exe -fsSL "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.2903.40" -o build/tmp/webview2.zip
+          Expand-Archive -Path build/tmp/webview2.zip -DestinationPath build/tmp/wv2 -Force
+          Copy-Item -Force build/tmp/wv2/lib/net462/Microsoft.Web.WebView2.Core.dll "$WORK/bin/"
+          Copy-Item -Force build/tmp/wv2/lib/net462/Microsoft.Web.WebView2.WinForms.dll "$WORK/bin/"
+          Copy-Item -Force build/tmp/wv2/runtimes/win-x64/native/WebView2Loader.dll "$WORK/bin/"
 
-          # 3. Download official Google Windows platform-tools (adb.exe + DLLs)
-          curl -fsSL "https://dl.google.com/android/repository/platform-tools-latest-windows.zip" -o build/tmp/adb.zip
-          unzip -q -j build/tmp/adb.zip \
-            "platform-tools/adb.exe" \
-            "platform-tools/AdbWinApi.dll" \
-            "platform-tools/AdbWinUsbApi.dll" \
-            -d "$WORK/bin"
+          # 3. Compile native Windows x64 AR远控.exe with embedded titanium AR icon
+          $csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /target:winexe /platform:x64 /optimize+ /utf8output `
+            "/win32icon:scripts\ar.ico" `
+            "/out:$WORK\AR远控.exe" `
+            "/r:System.dll" `
+            "/r:System.Drawing.dll" `
+            "/r:System.Windows.Forms.dll" `
+            "/r:$WORK\bin\Microsoft.Web.WebView2.Core.dll" `
+            "/r:$WORK\bin\Microsoft.Web.WebView2.WinForms.dll" `
+            "desktop\ArRemoteApp.cs"
+          if ($LASTEXITCODE -ne 0) { throw "Failed to compile AR远控.exe" }
 
-          # 4. Bundle compiled android-remote-agent.dex from latest Release
-          curl -fsSL "https://github.com/CatEacc/android-remote/releases/latest/download/android-remote-agent.dex" \
-            -o "$WORK/bin/android-remote-agent.dex"
+          # 4. Download portable Windows x64 node.exe
+          curl.exe -fsSL "https://nodejs.org/dist/$NODE_VER/node-$NODE_VER-win-x64.zip" -o build/tmp/node.zip
+          Expand-Archive -Path build/tmp/node.zip -DestinationPath build/tmp/node -Force
+          Copy-Item -Force "build/tmp/node/node-$NODE_VER-win-x64/node.exe" "$WORK/bin/"
 
-          (cd build && zip -qr "out/android-remote-win-x64.zip" "android-remote-win-x64")
-          ls -lh build/out/android-remote-win-x64.zip
+          # 5. Download official Google Windows platform-tools (adb.exe + DLLs)
+          curl.exe -fsSL "https://dl.google.com/android/repository/platform-tools-latest-windows.zip" -o build/tmp/adb.zip
+          Expand-Archive -Path build/tmp/adb.zip -DestinationPath build/tmp/adb -Force
+          Copy-Item -Force build/tmp/adb/platform-tools/adb.exe, build/tmp/adb/platform-tools/AdbWinApi.dll, build/tmp/adb/platform-tools/AdbWinUsbApi.dll "$WORK/bin/"
+
+          # 6. Bundle compiled android-remote-agent.dex from latest Release
+          curl.exe -fsSL "https://github.com/CatEacc/android-remote/releases/latest/download/android-remote-agent.dex" -o "$WORK/bin/android-remote-agent.dex"
+
+          # 7. Pack UTF-8 safe zip via 7z
+          Push-Location build
+          7z a -tzip -mx=5 -mcu=on "out/android-remote-win-x64.zip" "android-remote-win-x64" | Out-Null
+          Pop-Location
+          Get-Item build/out/android-remote-win-x64.zip | Select-Object Name, Length
 
       - name: Upload Windows portable bundle
         uses: actions/upload-artifact@v4
@@ -62,7 +82,9 @@ jobs:
       - name: Sync zip asset to Release v1.0.0
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: pwsh
         run: |
-          if gh release view v1.0.0 >/dev/null 2>&1; then
+          gh release view v1.0.0 2>$null
+          if ($LASTEXITCODE -eq 0) {
             gh release upload v1.0.0 build/out/android-remote-win-x64.zip --clobber
-          fi
+          }
