@@ -22,6 +22,9 @@ jobs:
           java-version: "17"
 
       - name: Build & sign unified android-remote.apk
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
         run: |
           set -euo pipefail
           ANDROID_JAR=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -n 1)
@@ -46,20 +49,32 @@ jobs:
           (cd build/dex && zip -u "../unsigned.apk" classes.dex)
           "$BT_DIR/zipalign" -f 4 build/unsigned.apk build/aligned.apk
 
-          keytool -genkeypair -v \
-            -keystore build/release.jks \
-            -storepass androidremote \
-            -keypass androidremote \
-            -alias androidremote \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=CatEacc, OU=android-remote, O=CatEacc, C=US"
-
-          "$BT_DIR/apksigner" sign \
-            --ks build/release.jks \
-            --ks-pass pass:androidremote \
-            --key-pass pass:androidremote \
-            --out build/out/android-remote.apk \
-            build/aligned.apk
+          if [[ -n "${ANDROID_KEYSTORE_B64:-}" && -n "${ANDROID_KEYSTORE_PASS:-}" ]]; then
+            echo "Signing with persistent repository keystore (seamless overwrite upgrades enabled)"
+            printf '%s' "$ANDROID_KEYSTORE_B64" | base64 -d > build/release.p12
+            "$BT_DIR/apksigner" sign \
+              --ks build/release.p12 \
+              --ks-type PKCS12 \
+              --ks-pass "pass:${ANDROID_KEYSTORE_PASS}" \
+              --key-pass "pass:${ANDROID_KEYSTORE_PASS}" \
+              --out build/out/android-remote.apk \
+              build/aligned.apk
+          else
+            echo "No repository signing secret found; generating ephemeral fallback keystore"
+            keytool -genkeypair -v \
+              -keystore build/release.jks \
+              -storepass androidremote \
+              -keypass androidremote \
+              -alias androidremote \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=CatEacc, OU=android-remote, O=CatEacc, C=US"
+            "$BT_DIR/apksigner" sign \
+              --ks build/release.jks \
+              --ks-pass pass:androidremote \
+              --key-pass pass:androidremote \
+              --out build/out/android-remote.apk \
+              build/aligned.apk
+          fi
 
           "$BT_DIR/apksigner" verify build/out/android-remote.apk
           ls -lh build/out/android-remote.apk
