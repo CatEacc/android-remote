@@ -37,9 +37,13 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (Build.VERSION.SDK_INT >= 21) {
+            getWindow().setStatusBarColor(Color.parseColor("#06070B"));
+            getWindow().setNavigationBarColor(Color.parseColor("#06070B"));
+        }
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#07080B"));
+        root.setBackgroundColor(Color.parseColor("#06070B"));
 
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#07080B"));
