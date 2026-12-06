@@ -524,7 +524,18 @@ const server = http.createServer(async (req, res) => {
   const pathname = url.pathname;
 
   try {
-    // 1. Static Web Console (supports ?ar_token=... QR auto-login cookie)
+    // 1. Static Web Console & Favicon (supports ?ar_token=... QR auto-login cookie)
+    if (req.method === "GET" && pathname === "/favicon.ico") {
+      const icoPath = path.join(ROOT_DIR, "scripts", "ar.ico");
+      if (fs.existsSync(icoPath)) {
+        res.writeHead(200, { "Content-Type": "image/x-icon", "Cache-Control": "public, max-age=86400" });
+        res.end(fs.readFileSync(icoPath));
+        return;
+      }
+      res.writeHead(204);
+      res.end();
+      return;
+    }
     if (req.method === "GET" && (pathname === "/" || pathname === "/index.html")) {
       const qsToken = url.searchParams.get("ar_token");
       const activeToken = getEffectiveToken();
