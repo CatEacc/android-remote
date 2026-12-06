@@ -22,11 +22,16 @@
    powershell -ExecutionPolicy Bypass -File scripts/setup-adb.ps1
    ```
 2. 下载 GitHub Actions 编译的 `android-remote-agent.dex` 放到 `./bin/android-remote-agent.dex`（用于真实应用图标、音频转发与仅息屏）。
-3. 启动服务：
+3. 启动服务（默认端口 `8787`，可自由自定义任意端口）：
    ```bash
+   # 默认端口 8787
    npm start
+
+   # 自定义端口（例如 9000）
+   node server/index.mjs --port 9000
+   # 或使用环境变量：PORT=9000 npm start（PowerShell: $env:PORT=9000; npm start）
    ```
-4. 浏览器打开 `http://127.0.0.1:8787`（默认仅绑定本机 `127.0.0.1`，外网无法访问；如需远程鉴权可设置环境变量 `ANDROID_REMOTE_TOKEN`）。
+4. 浏览器打开 `http://127.0.0.1:<端口>`（默认仅绑定本机 `127.0.0.1`，外网无法访问；如需远程鉴权可设置环境变量 `ANDROID_REMOTE_TOKEN`）。
 
 ## MCP 接入配置
 
