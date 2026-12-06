@@ -70,6 +70,11 @@ $itemExit.Add_Click({
   $tray.Visible = $false
   $tray.Dispose()
   if ($nodeProc -and -not $nodeProc.HasExited) { try { $nodeProc.Kill() } catch {} }
+  try {
+    Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+      Where-Object { $_.CommandLine -like '*ar-remote-desktop-profile*' -or $_.ExecutablePath -like "$RootDir\bin\*" } |
+      ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  } catch {}
   [System.Windows.Forms.Application]::Exit()
 })
 $tray.ContextMenuStrip = $menu
