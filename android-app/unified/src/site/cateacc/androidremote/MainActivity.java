@@ -2,15 +2,18 @@ package site.cateacc.androidremote;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.PendingIntent;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -31,7 +34,9 @@ import android.widget.Toast;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
@@ -45,6 +50,7 @@ public final class MainActivity extends Activity {
 
     private static final String PREFS = "ar_unified_prefs";
     private static final String HOME_URL = "file:///android_asset/home.html";
+    private static final String ACTION_INSTALL_COMMIT = "site.cateacc.androidremote.INSTALL_COMMIT";
     private static final int REQ_CAMERA = 101;
     private WebView webView;
     private boolean inRemoteMode = false;
@@ -137,6 +143,40 @@ public final class MainActivity extends Activity {
 
         setContentView(root);
         showHome();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent == null || !ACTION_INSTALL_COMMIT.equals(intent.getAction())) return;
+        int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (confirm != null) {
+                try {
+                    startActivity(confirm);
+                } catch (Throwable t) {
+                    notifyUpdateStatus("无法拉起系统安装界面");
+                }
+            }
+        } else if (status == PackageInstaller.STATUS_SUCCESS) {
+            notifyUpdateStatus("更新完成");
+            Toast.makeText(this, "AR远控 更新完成", Toast.LENGTH_SHORT).show();
+        } else {
+            String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+            notifyUpdateStatus("安装取消或失败");
+            if (msg != null && !msg.isEmpty()) {
+                Toast.makeText(this, "更新未完成: " + msg, Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    private void notifyUpdateStatus(final String text) {
+        runOnUiThread(() -> {
+            if (webView == null) return;
+            String safe = text.replace("\\", "\\\\").replace("'", "\\'");
+            webView.evaluateJavascript("window.__onUpdateStatus && window.__onUpdateStatus('" + safe + "')", null);
+        });
     }
 
     @Override
@@ -358,6 +398,100 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void stopHost() {
             stopService(new Intent(MainActivity.this, HostTunnelService.class));
+        }
+
+        @JavascriptInterface
+        public void installUpdateApk(final String primaryUrl) {
+            if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+                runOnUiThread(() -> {
+                    Toast.makeText(MainActivity.this, "请先开启「允许安装未知应用」，再点一次一键更新", Toast.LENGTH_LONG).show();
+                    try {
+                        Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:" + getPackageName()));
+                        startActivity(i);
+                    } catch (Throwable ignored) {}
+                });
+                notifyUpdateStatus("需先授权安装权限");
+                return;
+            }
+            new Thread(() -> {
+                String baseUrl = (primaryUrl != null && !primaryUrl.trim().isEmpty())
+                        ? primaryUrl.trim()
+                        : "https://github.com/CatEacc/android-remote/releases/latest/download/android-remote.apk";
+                String[] mirrors = new String[]{
+                        baseUrl,
+                        "https://gh-proxy.com/" + baseUrl
+                };
+                PackageInstaller.Session session = null;
+                try {
+                    HttpURLConnection conn = null;
+                    for (String candidate : mirrors) {
+                        try {
+                            notifyUpdateStatus("连接更新源...");
+                            HttpURLConnection c = (HttpURLConnection) new URL(candidate).openConnection();
+                            c.setConnectTimeout(10000);
+                            c.setReadTimeout(20000);
+                            c.setInstanceFollowRedirects(true);
+                            c.setRequestProperty("User-Agent", "ARRemote-Android");
+                            if (c.getResponseCode() >= 200 && c.getResponseCode() < 300) {
+                                conn = c;
+                                break;
+                            }
+                            c.disconnect();
+                        } catch (Throwable ignored) {}
+                    }
+                    if (conn == null) {
+                        notifyUpdateStatus("下载失败，请检查网络");
+                        return;
+                    }
+                    long total = conn.getContentLengthLong();
+                    PackageInstaller pi = getPackageManager().getPackageInstaller();
+                    PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
+                            PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                    int sessionId = pi.createSession(params);
+                    session = pi.openSession(sessionId);
+
+                    long copied = 0;
+                    int lastPct = -1;
+                    try (InputStream in = conn.getInputStream();
+                         OutputStream out = session.openWrite("ar_update.apk", 0, total > 0 ? total : -1)) {
+                        byte[] buf = new byte[16384];
+                        int n;
+                        while ((n = in.read(buf)) > 0) {
+                            out.write(buf, 0, n);
+                            copied += n;
+                            if (total > 0) {
+                                int pct = (int) Math.min(99, (copied * 100L) / total);
+                                if (pct != lastPct && (pct % 5 == 0 || pct >= 95)) {
+                                    lastPct = pct;
+                                    notifyUpdateStatus("下载中 " + pct + "%");
+                                }
+                            } else if (copied % 65536 < 16384) {
+                                notifyUpdateStatus("下载中 " + (copied / 1024) + " KB");
+                            }
+                        }
+                        session.fsync(out);
+                    } finally {
+                        conn.disconnect();
+                    }
+
+                    notifyUpdateStatus("正在调起系统更新...");
+                    Intent cb = new Intent(MainActivity.this, MainActivity.class);
+                    cb.setAction(ACTION_INSTALL_COMMIT);
+                    int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                    if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
+                    PendingIntent pending = PendingIntent.getActivity(MainActivity.this, sessionId, cb, flags);
+                    session.commit(pending.getIntentSender());
+                    session.close();
+                    session = null;
+                } catch (Throwable t) {
+                    notifyUpdateStatus("更新失败: " + (t.getMessage() != null ? t.getMessage() : "未知错误"));
+                } finally {
+                    if (session != null) {
+                        try { session.abandon(); } catch (Throwable ignored) {}
+                    }
+                }
+            }).start();
         }
     }
 }
