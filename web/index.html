@@ -1,0 +1,1609 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>android-remote — Headless Android Control & MCP</title>
+  <style>
+    :root {
+      --bg: #07080b;
+      --surface: rgba(20, 22, 29, 0.84);
+      --surface-strong: rgba(24, 27, 35, 0.94);
+      --border: rgba(255, 255, 255, 0.11);
+      --border-hi: rgba(255, 255, 255, 0.24);
+      --text: #f4f4f6;
+      --muted: #989ba6;
+      --dim: #656975;
+      --ok: #4ade80;
+      --warn: #fbbf24;
+      --err: #f87171;
+      --radius: 16px;
+      --header-h: 56px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; overflow: hidden; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(900px 540px at 14% 0%, rgba(255,255,255,0.06), transparent 60%),
+        radial-gradient(760px 460px at 88% 100%, rgba(160,174,192,0.06), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      height: var(--header-h);
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(10, 11, 16, 0.82);
+      backdrop-filter: blur(20px);
+      z-index: 30;
+      flex-shrink: 0;
+    }
+    .header-left, .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      font-size: 15px;
+      white-space: nowrap;
+    }
+    .brand-mark {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: linear-gradient(145deg, #ffffff, #8f95a3);
+      color: #090a0f;
+      display: grid;
+      place-items: center;
+      font-size: 12px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+    .badge {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      background: rgba(255,255,255,0.04);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      white-space: nowrap;
+    }
+    .badge.ok { color: var(--ok); border-color: rgba(74,222,128,0.28); }
+    .badge.warn { color: var(--warn); border-color: rgba(251,191,36,0.28); }
+
+    button {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.05);
+      color: var(--text);
+      padding: 7px 11px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.16s ease, border-color 0.16s ease, transform 0.1s ease;
+    }
+    button:hover { background: rgba(255,255,255,0.11); border-color: var(--border-hi); }
+    button:active { transform: scale(0.98); }
+    button.primary {
+      background: #f4f4f6;
+      color: #090a0f;
+      border-color: #f4f4f6;
+      font-weight: 600;
+    }
+    button.primary:hover { background: #ffffff; }
+    button.drawer-active {
+      background: rgba(255,255,255,0.16);
+      border-color: rgba(255,255,255,0.34);
+    }
+
+    /* Main full-height phone stage */
+    .workspace {
+      position: relative;
+      flex: 1;
+      height: calc(100vh - var(--header-h));
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+
+    .stage-shell {
+      margin: auto 0;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 12px 16px;
+    }
+
+    .stage-bar {
+      width: 100%;
+      max-width: 520px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--muted);
+      position: sticky;
+      top: 0;
+      z-index: 15;
+      background: rgba(7, 8, 11, 0.86);
+      backdrop-filter: blur(12px);
+      padding: 6px 10px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    .stage-device-name {
+      font-weight: 600;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .zoom-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 2px;
+    }
+    .zoom-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .zoom-btn.active {
+      background: rgba(255,255,255,0.15);
+      color: #ffffff;
+    }
+
+    .phone-frame {
+      position: relative;
+      background: #040507;
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 28px;
+      padding: 8px;
+      box-shadow: 0 24px 64px rgba(0,0,0,0.68);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      max-width: 100%;
+      flex-shrink: 0;
+    }
+    #screenImg, #screenCanvas {
+      display: block;
+      height: var(--screen-h, calc(100vh - 206px));
+      max-width: 100%;
+      width: auto;
+      border-radius: 21px;
+      cursor: crosshair;
+      touch-action: none;
+      background: #0a0b10;
+    }
+
+    .control-bar {
+      width: 100%;
+      max-width: 440px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+    .key-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    .input-row {
+      display: flex;
+      gap: 6px;
+    }
+    input[type="text"] {
+      flex: 1;
+      background: rgba(0,0,0,0.44);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 7px 11px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      outline: none;
+    }
+    input[type="text"]:focus { border-color: var(--border-hi); }
+
+    /* Side Drawers */
+    .drawer-scrim {
+      position: fixed;
+      inset: var(--header-h) 0 0 0;
+      background: rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(4px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+      z-index: 35;
+    }
+    .drawer-scrim.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .drawer {
+      position: fixed;
+      top: var(--header-h);
+      bottom: 0;
+      width: 330px;
+      max-width: 88vw;
+      background: var(--surface-strong);
+      backdrop-filter: blur(28px);
+      border-color: var(--border);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+      z-index: 40;
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 18px 50px rgba(0,0,0,0.65);
+    }
+    .drawer-left {
+      left: 0;
+      border-right: 1px solid var(--border);
+      transform: translateX(-104%);
+    }
+    .drawer-right {
+      right: 0;
+      border-left: 1px solid var(--border);
+      transform: translateX(104%);
+    }
+    .drawer.open {
+      transform: translateX(0);
+    }
+
+    /* Edge quick-pull handles */
+    .edge-handle {
+      position: fixed;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 25;
+      padding: 14px 6px;
+      font-size: 11px;
+      writing-mode: vertical-rl;
+      letter-spacing: 0.14em;
+      color: var(--muted);
+      background: rgba(20, 22, 29, 0.78);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+    }
+    .edge-handle:hover { color: #ffffff; background: rgba(34, 38, 48, 0.92); }
+    .edge-handle-left {
+      left: 0;
+      border-left: none;
+      border-radius: 0 12px 12px 0;
+    }
+    .edge-handle-right {
+      right: 0;
+      border-right: none;
+      border-radius: 12px 0 0 12px;
+    }
+
+    .panel-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .device-list { display: flex; flex-direction: column; gap: 9px; }
+    .device-card {
+      padding: 11px 12px;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.03);
+      cursor: pointer;
+      transition: border-color 0.16s ease, background 0.16s ease;
+    }
+    .device-card:hover { background: rgba(255,255,255,0.06); }
+    .device-card.active {
+      border-color: rgba(255,255,255,0.42);
+      background: rgba(255,255,255,0.09);
+    }
+    .device-name {
+      font-size: 13.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .device-meta {
+      margin-top: 5px;
+      font-size: 11.5px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .device-meta span:first-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .code-box {
+      background: rgba(0,0,0,0.48);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: #d4d4d8;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 150px;
+      overflow: auto;
+    }
+    .app-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 9px;
+      overflow-y: auto;
+      padding-right: 2px;
+      flex: 1;
+      align-content: start;
+    }
+    .app-tile {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 6px;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.035);
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+    }
+    .app-tile:hover {
+      background: rgba(255,255,255,0.09);
+      border-color: var(--border-hi);
+      transform: translateY(-1px);
+    }
+    .app-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      display: grid;
+      place-items: center;
+      font-size: 15px;
+      font-weight: 700;
+      color: #ffffff;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: linear-gradient(145deg, rgba(255,255,255,0.16), rgba(255,255,255,0.04));
+      letter-spacing: -0.02em;
+    }
+    .app-icon img {
+      width: 100%;
+      height: 100%;
+      border-radius: 10px;
+      object-fit: cover;
+      display: block;
+    }
+    .app-label {
+      font-size: 11.5px;
+      color: var(--text);
+      text-align: center;
+      width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .app-pkg {
+      font-size: 9.5px;
+      color: var(--dim);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      width: 100%;
+      text-align: center;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .log-box {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11.5px;
+      color: var(--muted);
+      background: rgba(0,0,0,0.42);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 9px;
+      flex: 1;
+      min-height: 140px;
+      overflow: auto;
+      line-height: 1.58;
+      white-space: pre-wrap;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.68);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 60;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surface-strong);
+      border: 1px solid var(--border-hi);
+      border-radius: 20px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      max-height: 92vh;
+      overflow-y: auto;
+    }
+    .modal h3 { font-size: 16px; font-weight: 700; }
+    .modal p { font-size: 12.5px; color: var(--muted); line-height: 1.55; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 12px; color: var(--muted); }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+    .tab-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: rgba(0,0,0,0.35); padding: 4px; border-radius: 12px; border: 1px solid var(--border); }
+    .tab-btn { border: none; background: transparent; color: var(--muted); padding: 7px 10px; border-radius: 9px; font-size: 12.5px; font-weight: 600; }
+    .tab-btn.active { background: rgba(255,255,255,0.14); color: #ffffff; }
+    .qr-box { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px; border-radius: 16px; background: rgba(0,0,0,0.35); border: 1px solid var(--border); }
+    .qr-frame { background: #ffffff; padding: 10px; border-radius: 14px; width: 224px; height: 224px; display: grid; place-items: center; }
+    .qr-frame svg { width: 100%; height: 100%; display: block; }
+    .mdns-list { display: flex; flex-direction: column; gap: 6px; }
+    .mdns-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,0.04); border: 1px solid var(--border); font-size: 12px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-left">
+      <button id="btnLeftDrawer">应用 / 设备 <span id="deviceCountBadge">(0)</span></button>
+      <div class="brand">
+        <div class="brand-mark">AR</div>
+        <span>android-remote</span>
+      </div>
+      <span class="badge warn" id="adbBadge">ADB 检测中...</span>
+    </div>
+    <div class="header-actions">
+      <button id="btnAudio">声音: 关</button>
+      <button id="btnOpenPair">扫码配对</button>
+      <button id="btnToggleStream">暂停画面</button>
+      <button class="primary" id="btnRightDrawer">工具 / MCP</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- Edge Pull Handles -->
+    <button class="edge-handle edge-handle-left" id="edgeLeft" title="展开应用抽屉与设备">应用抽屉</button>
+    <button class="edge-handle edge-handle-right" id="edgeRight" title="展开工具与 MCP 抽屉">工具 / MCP</button>
+
+    <!-- Center: Full-height Phone Stage -->
+    <section class="stage-shell">
+      <div class="stage-bar">
+        <span class="stage-device-name" id="activeDeviceTitle">未选择设备</span>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <div class="zoom-group" title="调整手机画面尺寸">
+            <button class="zoom-btn" data-zoom="52vh">小</button>
+            <button class="zoom-btn active" data-zoom="calc(100vh - 206px)">自适应</button>
+            <button class="zoom-btn" data-zoom="860px">大</button>
+          </div>
+          <span id="coordReadout" style="font-family:monospace;">就绪</span>
+        </div>
+      </div>
+
+      <div class="phone-frame">
+        <img id="screenImg" alt="Android Screen" draggable="false" />
+        <canvas id="screenCanvas" style="display:none;"></canvas>
+      </div>
+
+      <div class="control-bar">
+        <div class="key-row">
+          <button data-key="BACK">返回</button>
+          <button data-key="HOME">主页</button>
+          <button data-key="APP_SWITCH">多任务</button>
+          <button id="btnScreenOff" title="仅熄灭手机实体屏（不断连、电脑照常60FPS操控，按手机电源键可亮屏）">仅息屏</button>
+        </div>
+        <form class="input-row" id="textForm">
+          <input type="text" id="textInput" placeholder="点一下手机画面可直接用电脑键盘打字（走手机输入法），或在此快速输入英文/数字..." autocomplete="off" />
+          <button type="submit" class="primary">发送</button>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <!-- Drawer Scrim -->
+  <div class="drawer-scrim" id="drawerScrim"></div>
+
+  <!-- Left Drawer: App Launcher + Multi-device Matrix -->
+  <aside class="drawer drawer-left" id="leftDrawer">
+    <div class="panel-title">
+      <span>左侧抽屉</span>
+      <button id="btnCloseLeft" style="padding:4px 9px; font-size:11.5px;">收起</button>
+    </div>
+    <div class="tab-row">
+      <button class="tab-btn active" id="leftTabApps">全部应用 (<span id="appCount">0</span>)</button>
+      <button class="tab-btn" id="leftTabDevices">设备 (<span id="deviceCount">0</span>)</button>
+    </div>
+
+    <div id="leftPaneApps" style="display:flex; flex-direction:column; gap:10px; flex:1; min-height:0;">
+      <div class="input-row">
+        <input type="text" id="appSearchInput" placeholder="搜索应用名或包名..." autocomplete="off" />
+        <button id="btnLoadApps" style="padding:7px 10px; font-size:12px;">刷新</button>
+      </div>
+      <div class="app-grid" id="appList">
+        <span style="grid-column:1/-1; font-size:12px; color:var(--dim);">正在读取设备应用...</span>
+      </div>
+    </div>
+
+    <div id="leftPaneDevices" style="display:none; flex-direction:column; gap:10px; flex:1;">
+      <div class="panel-title">
+        <span>设备矩阵</span>
+        <button id="btnRefresh" style="padding:4px 9px; font-size:11.5px;">刷新</button>
+      </div>
+      <div class="device-list" id="deviceList"></div>
+      <div style="margin-top:auto; font-size:12px; color:var(--dim); line-height:1.55;">
+        支持 USB ADB 与 Android 11+ 无线扫码配对。点击顶部“扫码配对”可自动发现并连接局域网手机。
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right Drawer: MCP & Logs -->
+  <aside class="drawer drawer-right" id="rightDrawer">
+    <div class="panel-title">
+      <span>AI MCP 接入配置</span>
+      <div style="display:flex; gap:6px;">
+        <button id="btnCopyMcp" style="padding:4px 9px; font-size:11.5px;">复制 JSON</button>
+        <button id="btnCloseRight" style="padding:4px 9px; font-size:11.5px;">收起</button>
+      </div>
+    </div>
+    <div class="code-box" id="mcpConfigBox"></div>
+
+    <div class="panel-title">
+      <span>操作日志</span>
+      <button id="btnClearLog" style="padding:4px 9px; font-size:11.5px;">清空</button>
+    </div>
+    <div class="log-box" id="logBox"></div>
+  </aside>
+
+  <!-- Wireless ADB Modal -->
+  <div class="modal-backdrop" id="pairModal">
+    <div class="modal">
+      <h3>连接无线 ADB（Android 11+）</h3>
+      <div class="tab-row">
+        <button class="tab-btn active" id="tabQr">扫码配对（推荐）</button>
+        <button class="tab-btn" id="tabManual">手动配对码</button>
+      </div>
+
+      <div id="paneQr" style="display:flex; flex-direction:column; gap:12px;">
+        <p>
+          手机进入 <b>开发者选项 -&gt; 无线调试 -&gt; 使用二维码配对设备</b>，直接扫下方二维码即可自动配对并连接（无需手输 IP 和端口）。
+        </p>
+        <div class="qr-box">
+          <div class="qr-frame" id="qrFrame">生成二维码中...</div>
+          <div id="qrStatusText" style="font-size:12.5px; color:var(--ok); text-align:center;">等待手机扫码...</div>
+          <button id="btnRefreshQr" style="padding:5px 11px; font-size:12px;">刷新二维码</button>
+        </div>
+        <div class="field">
+          <label>局域网已发现设备（配对过的手机点这里一键直连）</label>
+          <div class="mdns-list" id="mdnsList">
+            <span style="font-size:12px; color:var(--dim);">正在扫描局域网...</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="paneManual" style="display:none; flex-direction:column; gap:12px;">
+        <p>
+          在手机 <b>无线调试 -&gt; 使用配对码配对设备</b> 填入配对 IP:端口 与 6 位配对码；配对完成后再填入主界面的连接 IP:端口。
+        </p>
+        <div class="field">
+          <label>1. 配对地址（首次需要）</label>
+          <input type="text" id="pairAddr" placeholder="例如 192.168.1.25:37123" />
+        </div>
+        <div class="field">
+          <label>6 位配对码</label>
+          <input type="text" id="pairCode" placeholder="例如 482910" />
+        </div>
+        <div class="modal-actions">
+          <button id="btnDoPair">执行配对</button>
+        </div>
+        <hr style="border:none; border-top:1px solid var(--border);" />
+        <div class="field">
+          <label>2. 无线调试连接地址</label>
+          <input type="text" id="connectAddr" placeholder="例如 192.168.1.25:41289" />
+        </div>
+        <div class="modal-actions">
+          <button class="primary" id="btnDoConnect">连接设备</button>
+        </div>
+      </div>
+
+      <div id="pairStatus" style="font-size:12px; font-family:monospace; color:var(--muted); min-height:18px; word-break:break-all;"></div>
+      <div class="modal-actions">
+        <button id="btnClosePair">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      devices: [],
+      apps: [],
+      activeId: null,
+      displayMode: "main", // "main" | "virtual"
+      virtualInfo: null,
+      streaming: true,
+      audioOn: false,
+      audioAbort: null,
+      audioCtx: null,
+      timer: null,
+      pointerDown: null,
+      h264Abort: null,
+      decoder: null,
+      fpsCount: 0,
+      fpsLastTs: performance.now(),
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const log = (msg) => {
+      const el = $("logBox");
+      const ts = new Date().toTimeString().slice(0, 8);
+      el.textContent += `[${ts}] ${msg}\n`;
+      el.scrollTop = el.scrollHeight;
+    };
+
+    // Drawer controls
+    function closeDrawers() {
+      $("leftDrawer").classList.remove("open");
+      $("rightDrawer").classList.remove("open");
+      $("drawerScrim").classList.remove("open");
+      $("btnLeftDrawer").classList.remove("drawer-active");
+      $("btnRightDrawer").classList.remove("drawer-active");
+    }
+    function toggleDrawer(side) {
+      const isLeft = side === "left";
+      const el = isLeft ? $("leftDrawer") : $("rightDrawer");
+      const wasOpen = el.classList.contains("open");
+      closeDrawers();
+      if (!wasOpen) {
+        el.classList.add("open");
+        $("drawerScrim").classList.add("open");
+        (isLeft ? $("btnLeftDrawer") : $("btnRightDrawer")).classList.add("drawer-active");
+      }
+    }
+    $("btnLeftDrawer").onclick = () => toggleDrawer("left");
+    $("edgeLeft").onclick = () => toggleDrawer("left");
+    $("btnRightDrawer").onclick = () => toggleDrawer("right");
+    $("edgeRight").onclick = () => toggleDrawer("right");
+    $("btnCloseLeft").onclick = closeDrawers;
+    $("btnCloseRight").onclick = closeDrawers;
+    $("drawerScrim").onclick = closeDrawers;
+
+    $("leftTabApps").onclick = () => {
+      $("leftTabApps").classList.add("active");
+      $("leftTabDevices").classList.remove("active");
+      $("leftPaneApps").style.display = "flex";
+      $("leftPaneDevices").style.display = "none";
+      if (!state.apps.length && state.activeId) loadApps();
+    };
+    $("leftTabDevices").onclick = () => {
+      $("leftTabDevices").classList.add("active");
+      $("leftTabApps").classList.remove("active");
+      $("leftPaneDevices").style.display = "flex";
+      $("leftPaneApps").style.display = "none";
+    };
+    window.addEventListener("keydown", async (e) => {
+      if (e.key === "Escape") {
+        closeDrawers();
+        stopQrPoll();
+        $("pairModal").classList.remove("open");
+        return;
+      }
+      // Forward physical PC keyboard keys directly to Android native IME (like a hardware Bluetooth keyboard)
+      if (!state.activeId) return;
+      const tag = (document.activeElement?.tagName || "").toUpperCase();
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      let keycode = null;
+      if (/^[a-zA-Z]$/.test(e.key)) keycode = `KEYCODE_${e.key.toUpperCase()}`;
+      else if (/^[0-9]$/.test(e.key)) keycode = `KEYCODE_${e.key}`;
+      else if (e.key === " ") keycode = "KEYCODE_SPACE";
+      else if (e.key === "Enter") keycode = "KEYCODE_ENTER";
+      else if (e.key === "Backspace") keycode = "KEYCODE_DEL";
+      else if (e.key === "ArrowUp") keycode = "KEYCODE_DPAD_UP";
+      else if (e.key === "ArrowDown") keycode = "KEYCODE_DPAD_DOWN";
+      else if (e.key === "ArrowLeft") keycode = "KEYCODE_DPAD_LEFT";
+      else if (e.key === "ArrowRight") keycode = "KEYCODE_DPAD_RIGHT";
+      else if (e.key === ".") keycode = "KEYCODE_PERIOD";
+      else if (e.key === ",") keycode = "KEYCODE_COMMA";
+      else if (e.key === "-") keycode = "KEYCODE_MINUS";
+      else if (e.key === "/") keycode = "KEYCODE_SLASH";
+
+      if (!keycode) return;
+      e.preventDefault();
+      try {
+        await api(`/api/devices/${encodeURIComponent(state.activeId)}/key`, {
+          method: "POST",
+          body: controlPayload({ key: keycode }),
+        });
+      } catch {}
+    });
+
+    async function api(path, opts = {}) {
+      const res = await fetch(path, {
+        headers: { "Content-Type": "application/json" },
+        ...opts,
+      });
+      const data = await res.json();
+      if (!res.ok || data.ok === false) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+
+    function activeDevice() {
+      return state.devices.find((d) => d.id === state.activeId) || null;
+    }
+
+    function renderMcpConfig(endpoint) {
+      const cfg = {
+        mcpServers: {
+          "android-remote": {
+            url: endpoint || `${location.origin}/mcp`,
+          },
+        },
+      };
+      $("mcpConfigBox").textContent = JSON.stringify(cfg, null, 2);
+    }
+
+    function renderDevices() {
+      const list = $("deviceList");
+      $("deviceCount").textContent = String(state.devices.length);
+      $("deviceCountBadge").textContent = `(${state.devices.length})`;
+      list.innerHTML = "";
+      for (const dev of state.devices) {
+        const card = document.createElement("div");
+        card.className = "device-card" + (dev.id === state.activeId ? " active" : "");
+        card.innerHTML = `
+          <div class="device-name">
+            <span>${dev.name}</span>
+            <span class="badge ok">${dev.transport}</span>
+          </div>
+          <div class="device-meta">
+            <span title="${dev.id}">${dev.id}</span>
+            <span>${dev.width}x${dev.height}</span>
+          </div>
+        `;
+        card.onclick = () => {
+          selectDevice(dev.id);
+          closeDrawers();
+        };
+        list.appendChild(card);
+      }
+    }
+
+    function selectDevice(id) {
+      state.activeId = id;
+      const dev = activeDevice();
+      $("activeDeviceTitle").textContent = dev ? `${dev.name}` : "未选择设备";
+      renderDevices();
+      startDeviceVideo();
+      loadApps();
+    }
+
+    function stopH264Stream() {
+      if (state.h264Abort) {
+        try { state.h264Abort.abort(); } catch {}
+        state.h264Abort = null;
+      }
+      if (state.decoder) {
+        try { state.decoder.close(); } catch {}
+        state.decoder = null;
+      }
+    }
+
+    function activeScreenEl() {
+      return $("screenCanvas").style.display !== "none" ? $("screenCanvas") : $("screenImg");
+    }
+
+    async function startH264Stream(dev) {
+      stopH264Stream();
+      const canvas = $("screenCanvas");
+      const img = $("screenImg");
+      const isVirtual = state.displayMode === "virtual";
+      const sw = Math.max(240, Math.floor(dev.width / 2 / 16) * 16);
+      const sh = Math.max(400, Math.floor(dev.height / 2 / 16) * 16);
+      canvas.width = sw;
+      canvas.height = sh;
+      img.style.display = "none";
+      canvas.style.display = "block";
+      const ctx = canvas.getContext("2d");
+
+      if (isVirtual) {
+        ctx.fillStyle = "#090a0f";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#a1a1aa";
+        ctx.font = "600 18px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("锁屏后台虚拟屏已启动", canvas.width / 2, canvas.height / 2 - 16);
+        ctx.font = "14px sans-serif";
+        ctx.fillStyle = "#71717a";
+        ctx.fillText("点左侧「应用抽屉」启动任意 App", canvas.width / 2, canvas.height / 2 + 16);
+        state.virtualInfo = null;
+        setTimeout(async () => {
+          try {
+            const v = await api(`/api/devices/${encodeURIComponent(dev.id)}/virtual`);
+            if (v.active) {
+              state.virtualInfo = v;
+              $("coordReadout").textContent = `虚拟屏 #${v.displayId} 就绪`;
+              log(`虚拟屏 #${v.displayId} (${v.width}x${v.height}) 已就绪`);
+            }
+          } catch {}
+        }, 700);
+      } else {
+        state.virtualInfo = null;
+        const initImg = new Image();
+        initImg.onload = () => {
+          if (state.activeId === dev.id && state.displayMode === "main") {
+            ctx.drawImage(initImg, 0, 0, canvas.width, canvas.height);
+          }
+        };
+        initImg.src = `/api/devices/${encodeURIComponent(dev.id)}/frame?t=${Date.now()}`;
+      }
+
+      const abort = new AbortController();
+      state.h264Abort = abort;
+      let sps = null;
+      let pps = null;
+      let configured = false;
+      let gotKeyFrame = false;
+      let tsUs = 0;
+
+      const decoder = new VideoDecoder({
+        output(frame) {
+          if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) {
+            canvas.width = frame.displayWidth;
+            canvas.height = frame.displayHeight;
+          }
+          ctx.drawImage(frame, 0, 0);
+          frame.close();
+          state.fpsCount++;
+          const now = performance.now();
+          if (now - state.fpsLastTs >= 1000) {
+            const fps = Math.round((state.fpsCount * 1000) / (now - state.fpsLastTs));
+            $("coordReadout").textContent = `H.264 · ${fps} FPS`;
+            state.fpsCount = 0;
+            state.fpsLastTs = now;
+          }
+        },
+        error(e) {
+          log(`H.264 解码器异常: ${e.message}`);
+        },
+      });
+      state.decoder = decoder;
+
+      const hex2 = (b) => b.toString(16).padStart(2, "0");
+      const concat = (parts) => {
+        const len = parts.reduce((a, b) => a + b.length, 0);
+        const out = new Uint8Array(len);
+        let off = 0;
+        for (const p of parts) { out.set(p, off); off += p.length; }
+        return out;
+      };
+
+      const feedNal = (nalWithStartCode, startCodeLen) => {
+        if (nalWithStartCode.length <= startCodeLen) return;
+        const nalType = nalWithStartCode[startCodeLen] & 0x1f;
+        if (nalType === 7) { sps = nalWithStartCode; return; }
+        if (nalType === 8) { pps = nalWithStartCode; return; }
+        if (!configured && sps && pps) {
+          const spsOff = sps[2] === 1 ? 3 : 4;
+          const codec = `avc1.${hex2(sps[spsOff + 1])}${hex2(sps[spsOff + 2])}${hex2(sps[spsOff + 3])}`;
+          decoder.configure({ codec, optimizeForLatency: true, hardwareAcceleration: "prefer-hardware" });
+          configured = true;
+          $("coordReadout").textContent = `H.264 就绪`;
+        }
+        if (!configured || decoder.state !== "configured") return;
+        if (nalType === 5) {
+          const chunkData = concat([sps, pps, nalWithStartCode]);
+          decoder.decode(new EncodedVideoChunk({ type: "key", timestamp: tsUs, data: chunkData }));
+          tsUs += 16667;
+          gotKeyFrame = true;
+        } else if (nalType === 1 && gotKeyFrame) {
+          decoder.decode(new EncodedVideoChunk({ type: "delta", timestamp: tsUs, data: nalWithStartCode }));
+          tsUs += 16667;
+        }
+      };
+
+      try {
+        const res = await fetch(`/api/devices/${encodeURIComponent(dev.id)}/h264?mode=${state.displayMode}&w=${sw}&h=${sh}&bitrate=4000000`, {
+          signal: abort.signal,
+        });
+        if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+        const reader = res.body.getReader();
+        let buf = new Uint8Array(0);
+
+        const findStartCode = (arr, from) => {
+          for (let i = from; i <= arr.length - 4; i++) {
+            if (arr[i] === 0 && arr[i + 1] === 0) {
+              if (arr[i + 2] === 1) return { idx: i, len: 3 };
+              if (arr[i + 2] === 0 && arr[i + 3] === 1) return { idx: i, len: 4 };
+            }
+          }
+          return null;
+        };
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value || !value.length) continue;
+          buf = concat([buf, value]);
+          let first = findStartCode(buf, 0);
+          while (first) {
+            const next = findStartCode(buf, first.idx + first.len);
+            if (!next) {
+              if (first.idx > 0) buf = buf.slice(first.idx);
+              break;
+            }
+            const nal = buf.slice(first.idx, next.idx);
+            feedNal(nal, first.len);
+            buf = buf.slice(next.idx);
+            first = findStartCode(buf, 0);
+          }
+        }
+      } catch (e) {
+        if (!abort.signal.aborted) {
+          log(`H.264 流中断，回退截图模式: ${e.message}`);
+          stopH264Stream();
+          canvas.style.display = "none";
+          img.style.display = "block";
+          refreshFrame();
+        }
+      }
+    }
+
+    function startDeviceVideo() {
+      const dev = activeDevice();
+      if (!dev) return;
+      if (state.streaming && !dev.mock && typeof window.VideoDecoder === "function") {
+        startH264Stream(dev);
+      } else {
+        stopH264Stream();
+        $("screenCanvas").style.display = "none";
+        $("screenImg").style.display = "block";
+        refreshFrame();
+      }
+    }
+
+    async function refreshHealthAndDevices() {
+      try {
+        const health = await api("/api/health");
+        const adbBadge = $("adbBadge");
+        if (health.adb?.ok) {
+          adbBadge.textContent = "ADB 就绪";
+          adbBadge.className = "badge ok";
+        } else {
+          adbBadge.textContent = "Demo 模式";
+          adbBadge.className = "badge warn";
+        }
+        renderMcpConfig(health.mcpEndpoint);
+
+        const devResp = await api("/api/devices");
+        const prevId = state.activeId;
+        state.devices = devResp.devices || [];
+        if (!state.activeId || !state.devices.some((d) => d.id === state.activeId)) {
+          state.activeId = state.devices[0]?.id || null;
+        }
+        renderDevices();
+        const dev = activeDevice();
+        $("activeDeviceTitle").textContent = dev ? `${dev.name}` : "未选择设备";
+        if (state.activeId !== prevId || !state.h264Abort) {
+          startDeviceVideo();
+          loadApps();
+        }
+      } catch (e) {
+        log(`刷新失败: ${e.message}`);
+      }
+    }
+
+    function refreshFrame() {
+      if (!state.activeId) return;
+      const dev = activeDevice();
+      if (dev && !dev.mock && state.h264Abort) return;
+      const img = $("screenImg");
+      img.src = `/api/devices/${encodeURIComponent(state.activeId)}/frame?t=${Date.now()}`;
+    }
+
+    function startLoop() {
+      clearInterval(state.timer);
+      state.timer = setInterval(() => {
+        if (state.streaming && state.activeId) refreshFrame();
+      }, 900);
+    }
+
+    function toDeviceCoords(ev) {
+      const el = activeScreenEl();
+      const dev = activeDevice();
+      if (!dev) return null;
+      const w = state.displayMode === "virtual" && state.virtualInfo ? state.virtualInfo.width : dev.width;
+      const h = state.displayMode === "virtual" && state.virtualInfo ? state.virtualInfo.height : dev.height;
+      const rect = el.getBoundingClientRect();
+      const rx = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+      const ry = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
+      return { x: Math.round(rx * w), y: Math.round(ry * h) };
+    }
+
+    function controlPayload(extra) {
+      return JSON.stringify({ ...extra, mode: state.displayMode });
+    }
+
+    function bindPointerControls(el) {
+      el.addEventListener("pointerdown", (ev) => {
+        if (ev.button !== 0) return;
+        const pt = toDeviceCoords(ev);
+        if (!pt) return;
+        try { el.setPointerCapture(ev.pointerId); } catch {}
+        state.pointerDown = { ...pt, t: Date.now(), id: ev.pointerId };
+      });
+      const finishPointer = async (ev) => {
+        if (!state.pointerDown || !state.activeId) return;
+        if (state.pointerDown.id !== ev.pointerId) return;
+        try { el.releasePointerCapture(ev.pointerId); } catch {}
+        const end = toDeviceCoords(ev);
+        const start = state.pointerDown;
+        state.pointerDown = null;
+        if (!end) return;
+
+        const dist = Math.hypot(end.x - start.x, end.y - start.y);
+        const holdMs = Date.now() - start.t;
+        try {
+          if (dist < 14 && holdMs >= 420) {
+            const pressMs = Math.min(2500, holdMs);
+            await api(`/api/devices/${encodeURIComponent(state.activeId)}/swipe`, {
+              method: "POST",
+              body: controlPayload({ x1: end.x, y1: end.y, x2: end.x, y2: end.y, durationMs: pressMs }),
+            });
+            log(`long-press (${end.x}, ${end.y}) ${pressMs}ms`);
+          } else if (dist < 14) {
+            await api(`/api/devices/${encodeURIComponent(state.activeId)}/tap`, {
+              method: "POST",
+              body: controlPayload(end),
+            });
+            log(`tap (${end.x}, ${end.y})`);
+          } else {
+            const durationMs = Math.max(120, Math.min(300, holdMs));
+            await api(`/api/devices/${encodeURIComponent(state.activeId)}/swipe`, {
+              method: "POST",
+              body: controlPayload({ x1: start.x, y1: start.y, x2: end.x, y2: end.y, durationMs }),
+            });
+            log(`swipe (${start.x},${start.y}) -> (${end.x},${end.y}) ${durationMs}ms`);
+          }
+          setTimeout(refreshFrame, 120);
+        } catch (e) {
+          log(`操作失败: ${e.message}`);
+        }
+      };
+      el.addEventListener("pointerup", finishPointer);
+      el.addEventListener("pointercancel", () => { state.pointerDown = null; });
+
+      // Mouse wheel -> scroll phone screen smoothly (with throttle)
+      let wheelAccum = 0;
+      let wheelTimer = null;
+      el.addEventListener("wheel", (ev) => {
+        if (!state.activeId) return;
+        const dev = activeDevice();
+        if (!dev) return;
+        ev.preventDefault();
+        wheelAccum += ev.deltaY;
+        if (wheelTimer) return;
+        const pt = toDeviceCoords(ev) || { x: Math.round(dev.width / 2), y: Math.round(dev.height / 2) };
+        wheelTimer = setTimeout(async () => {
+          const dy = wheelAccum;
+          wheelAccum = 0;
+          wheelTimer = null;
+          if (Math.abs(dy) < 4) return;
+          const step = Math.max(260, Math.min(Math.round(dev.height * 0.45), Math.round(Math.abs(dy) * 3.2)));
+          const cx = Math.max(80, Math.min(dev.width - 80, pt.x));
+          const midY = Math.round(dev.height * 0.5);
+          // Wheel down (dy > 0) => scroll content down => finger swipes up (y1 > y2)
+          const y1 = dy > 0 ? Math.min(dev.height - 120, midY + Math.round(step / 2)) : Math.max(120, midY - Math.round(step / 2));
+          const y2 = dy > 0 ? Math.max(120, midY - Math.round(step / 2)) : Math.min(dev.height - 120, midY + Math.round(step / 2));
+          try {
+            await api(`/api/devices/${encodeURIComponent(state.activeId)}/swipe`, {
+              method: "POST",
+              body: controlPayload({ x1: cx, y1, x2: cx, y2, durationMs: 160 }),
+            });
+            log(`scroll ${dy > 0 ? "down" : "up"} (${step}px)`);
+          } catch (e) {
+            log(`滚轮滚动失败: ${e.message}`);
+          }
+        }, 120);
+      }, { passive: false });
+
+      // Right-click on phone screen -> Android BACK key
+      el.addEventListener("contextmenu", async (ev) => {
+        if (!state.activeId) return;
+        ev.preventDefault();
+        try {
+          await api(`/api/devices/${encodeURIComponent(state.activeId)}/key`, {
+            method: "POST",
+            body: controlPayload({ key: "BACK" }),
+          });
+          log("right-click -> BACK");
+        } catch (e) {
+          log(`返回键失败: ${e.message}`);
+        }
+      });
+    }
+    bindPointerControls($("screenImg"));
+    bindPointerControls($("screenCanvas"));
+
+    document.querySelectorAll("[data-key]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (!state.activeId) return;
+        const key = btn.getAttribute("data-key");
+        try {
+          await api(`/api/devices/${encodeURIComponent(state.activeId)}/key`, {
+            method: "POST",
+            body: controlPayload({ key }),
+          });
+          log(`key ${key}`);
+          setTimeout(refreshFrame, 160);
+        } catch (e) {
+          log(`按键失败: ${e.message}`);
+        }
+      });
+    });
+
+    $("btnScreenOff").onclick = async () => {
+      if (!state.activeId) return;
+      try {
+        await api(`/api/devices/${encodeURIComponent(state.activeId)}/screen`, {
+          method: "POST",
+          body: JSON.stringify({ on: false }),
+        });
+        log("手机实体屏已熄灭（系统保持唤醒，电脑继续60FPS操控；按手机电源键可重新亮屏）");
+      } catch (e) {
+        log(`实体屏熄屏失败: ${e.message}`);
+      }
+    };
+
+    $("textForm").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      if (!state.activeId) return;
+      const text = $("textInput").value.trim();
+      if (!text) return;
+      try {
+        await api(`/api/devices/${encodeURIComponent(state.activeId)}/text`, {
+          method: "POST",
+          body: controlPayload({ text }),
+        });
+        $("textInput").value = "";
+        log(`text "${text}"`);
+        setTimeout(refreshFrame, 160);
+      } catch (e) {
+        log(`文本输入失败: ${e.message}`);
+      }
+    });
+
+    const KNOWN_APPS = {
+      "com.android.settings": "系统设置",
+      "com.tencent.mm": "微信",
+      "com.tencent.mobileqq": "QQ",
+      "org.telegram.messenger": "Telegram",
+      "org.telegram.messenger.web": "Telegram",
+      "com.android.chrome": "Chrome",
+      "tv.danmaku.bili": "哔哩哔哩",
+      "com.ss.android.ugc.aweme": "抖音",
+      "com.zhiliaoapp.musically": "TikTok",
+      "com.eg.android.AlipayGphone": "支付宝",
+      "hk.alipay.wallet": "AlipayHK",
+      "com.taobao.taobao": "淘宝",
+      "com.jingdong.app.mall": "京东",
+      "com.xunmeng.pinduoduo": "拼多多",
+      "com.xingin.xhs": "小红书",
+      "com.sina.weibo": "微博",
+      "com.baidu.tieba": "百度贴吧",
+      "com.binance.dev": "币安",
+      "com.bybit.app": "Bybit",
+      "com.bitget.exchange": "Bitget",
+      "com.okinc.okex.gp": "OKX",
+      "com.twitter.android": "X",
+      "com.google.android.youtube": "YouTube",
+      "com.openai.chatgpt": "ChatGPT",
+      "com.netease.cloudmusic": "网易云音乐",
+      "com.autonavi.minimap": "高德地图",
+      "com.sankuai.meituan": "美团",
+      "com.hpbr.bosszhipin": "BOSS直聘",
+    };
+
+    function formatAppLabel(pkg) {
+      if (KNOWN_APPS[pkg]) return KNOWN_APPS[pkg];
+      const parts = pkg.split(".").filter((p) => !["com", "org", "net", "io", "cn", "app", "android", "mobile", "client"].includes(p));
+      const raw = parts[parts.length - 1] || pkg.split(".").pop() || pkg;
+      return raw.charAt(0).toUpperCase() + raw.slice(1);
+    }
+
+    function renderAppGrid() {
+      const box = $("appList");
+      const q = ($("appSearchInput").value || "").trim().toLowerCase();
+      const filtered = state.apps.filter((item) => {
+        if (!q) return true;
+        const label = item.label || formatAppLabel(item.packageName);
+        return item.packageName.toLowerCase().includes(q) || label.toLowerCase().includes(q);
+      });
+      $("appCount").textContent = String(state.apps.length);
+      box.innerHTML = "";
+      if (!filtered.length) {
+        box.innerHTML = `<span style="grid-column:1/-1; font-size:12px; color:var(--dim);">未找到匹配应用</span>`;
+        return;
+      }
+      for (const item of filtered) {
+        const pkg = item.packageName;
+        const label = item.label || formatAppLabel(pkg);
+        const tile = document.createElement("button");
+        tile.className = "app-tile";
+        tile.title = `${label}\n${pkg}`;
+        const iconHtml = item.icon
+          ? `<img src="data:image/png;base64,${item.icon}" alt="" loading="lazy" />`
+          : label.slice(0, 2);
+        tile.innerHTML = `
+          <div class="app-icon">${iconHtml}</div>
+          <div class="app-label">${label}</div>
+          <div class="app-pkg">${pkg.split(".").slice(-1)[0]}</div>
+        `;
+        tile.onclick = async () => {
+          try {
+            await api(`/api/devices/${encodeURIComponent(state.activeId)}/launch`, {
+              method: "POST",
+              body: controlPayload({ packageName: pkg }),
+            });
+            log(`launch ${label} (${pkg})`);
+            closeDrawers();
+          } catch (e) {
+            log(`启动失败: ${e.message}`);
+          }
+        };
+        box.appendChild(tile);
+      }
+    }
+
+    $("appSearchInput").addEventListener("input", renderAppGrid);
+
+    async function loadApps(forceRefresh = false) {
+      if (!state.activeId) return;
+      const box = $("appList");
+      box.innerHTML = `<span style="grid-column:1/-1; font-size:12px; color:var(--dim);">正在读取应用与图标...</span>`;
+      try {
+        const suffix = forceRefresh ? "?refresh=1" : "";
+        const { apps } = await api(`/api/devices/${encodeURIComponent(state.activeId)}/apps${suffix}`);
+        state.apps = (apps || []).map((a) =>
+          typeof a === "string" ? { packageName: a, label: "", icon: "" } : a
+        );
+        renderAppGrid();
+      } catch (e) {
+        box.innerHTML = `<span style="grid-column:1/-1; font-size:12px; color:var(--err);">${e.message}</span>`;
+      }
+    }
+
+    $("btnRefresh").onclick = refreshHealthAndDevices;
+    $("btnLoadApps").onclick = () => loadApps(true);
+    $("btnClearLog").onclick = () => ($("logBox").textContent = "");
+    document.querySelectorAll("[data-zoom]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const h = btn.getAttribute("data-zoom");
+        document.documentElement.style.setProperty("--screen-h", h);
+        document.querySelectorAll("[data-zoom]").forEach((b) => b.classList.toggle("active", b === btn));
+      });
+    });
+    document.querySelectorAll("[data-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.getAttribute("data-mode");
+        if (state.displayMode === mode) return;
+        state.displayMode = mode;
+        document.querySelectorAll("[data-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+        log(mode === "virtual" ? "切换至锁屏后台独立虚拟屏模式" : "切换回主屏投屏模式");
+        startDeviceVideo();
+      });
+    });
+
+    // Live 48kHz Stereo PCM16LE Audio Player (Web Audio API)
+    function stopAudioStream() {
+      state.audioOn = false;
+      $("btnAudio").textContent = "声音: 关";
+      $("btnAudio").classList.remove("drawer-active");
+      if (state.audioAbort) {
+        try { state.audioAbort.abort(); } catch {}
+        state.audioAbort = null;
+      }
+      if (state.audioCtx) {
+        try { state.audioCtx.close(); } catch {}
+        state.audioCtx = null;
+      }
+    }
+
+    async function startAudioStream() {
+      const dev = activeDevice();
+      if (!dev || dev.mock) {
+        log("请先连接真实手机再开启声音转发");
+        return;
+      }
+      stopAudioStream();
+      state.audioOn = true;
+      $("btnAudio").textContent = "声音: 开";
+      $("btnAudio").classList.add("drawer-active");
+
+      const ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
+      state.audioCtx = ctx;
+      const abort = new AbortController();
+      state.audioAbort = abort;
+      let nextPlayTime = ctx.currentTime + 0.06;
+      let leftover = new Uint8Array(0);
+
+      try {
+        const res = await fetch(`/api/devices/${encodeURIComponent(dev.id)}/audio`, { signal: abort.signal });
+        if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+        log("手机音频转发已开启 (48kHz 立体声)");
+        const reader = res.body.getReader();
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value || !value.length) continue;
+
+          const combined = new Uint8Array(leftover.length + value.length);
+          combined.set(leftover, 0);
+          combined.set(value, leftover.length);
+          const usableBytes = Math.floor(combined.length / 4) * 4; // 4 bytes per stereo 16-bit frame
+          leftover = combined.slice(usableBytes);
+          if (usableBytes === 0) continue;
+
+          const frameCount = usableBytes / 4;
+          const view = new DataView(combined.buffer, combined.byteOffset, usableBytes);
+          const audioBuf = ctx.createBuffer(2, frameCount, 48000);
+          const chL = audioBuf.getChannelData(0);
+          const chR = audioBuf.getChannelData(1);
+          for (let i = 0; i < frameCount; i++) {
+            chL[i] = view.getInt16(i * 4, true) / 32768;
+            chR[i] = view.getInt16(i * 4 + 2, true) / 32768;
+          }
+          const src = ctx.createBufferSource();
+          src.buffer = audioBuf;
+          src.connect(ctx.destination);
+          if (nextPlayTime < ctx.currentTime) nextPlayTime = ctx.currentTime + 0.03;
+          src.start(nextPlayTime);
+          nextPlayTime += audioBuf.duration;
+        }
+      } catch (e) {
+        if (!abort.signal.aborted) {
+          log(`声音流已停止: ${e.message}`);
+          stopAudioStream();
+        }
+      }
+    }
+
+    $("btnAudio").onclick = () => {
+      if (state.audioOn) stopAudioStream();
+      else startAudioStream();
+    };
+    $("btnToggleStream").onclick = () => {
+      state.streaming = !state.streaming;
+      $("btnToggleStream").textContent = state.streaming ? "暂停画面" : "恢复画面";
+      if (state.streaming) {
+        startDeviceVideo();
+        log("画面流已恢复");
+      } else {
+        stopH264Stream();
+        log("画面流已暂停");
+      }
+    };
+    $("btnCopyMcp").onclick = async () => {
+      await navigator.clipboard.writeText($("mcpConfigBox").textContent);
+      log("已复制 MCP 配置 JSON");
+    };
+
+    let qrPollTimer = null;
+    let currentQrSessionId = null;
+
+    function stopQrPoll() {
+      clearInterval(qrPollTimer);
+      qrPollTimer = null;
+    }
+
+    async function loadMdnsDevices() {
+      const box = $("mdnsList");
+      try {
+        const res = await api("/api/adb/mdns");
+        const conns = (res.services || []).filter((s) => s.type.includes("_adb-tls-connect"));
+        if (!conns.length) {
+          box.innerHTML = `<span style="font-size:12px; color:var(--dim);">暂未发现已开启无线调试的手机（请确认与电脑同 Wi-Fi）</span>`;
+          return;
+        }
+        box.innerHTML = "";
+        for (const svc of conns) {
+          const row = document.createElement("div");
+          row.className = "mdns-item";
+          row.innerHTML = `<span>${svc.hostPort}</span>`;
+          const btn = document.createElement("button");
+          btn.textContent = "直连";
+          btn.style.padding = "4px 10px";
+          btn.style.fontSize = "12px";
+          btn.onclick = async () => {
+            const st = $("pairStatus");
+            st.style.color = "var(--muted)";
+            st.textContent = `正在连接 ${svc.hostPort}...`;
+            try {
+              const r = await api("/api/adb/connect", {
+                method: "POST",
+                body: JSON.stringify({ hostPort: svc.hostPort }),
+              });
+              const ok = /connected to/i.test(r.output) && !/failed|cannot|unable/i.test(r.output);
+              st.style.color = ok ? "var(--ok)" : "var(--err)";
+              st.textContent = `连接结果: ${r.output}`;
+              log(`直连 ${svc.hostPort}: ${r.output}`);
+              if (ok) {
+                stopQrPoll();
+                $("pairModal").classList.remove("open");
+                refreshHealthAndDevices();
+              }
+            } catch (e) {
+              st.style.color = "var(--err)";
+              st.textContent = `连接失败: ${e.message}`;
+            }
+          };
+          row.appendChild(btn);
+          box.appendChild(row);
+        }
+      } catch {
+        box.innerHTML = `<span style="font-size:12px; color:var(--dim);">mDNS 扫描不可用</span>`;
+      }
+    }
+
+    async function startQrSession() {
+      stopQrPoll();
+      $("qrFrame").textContent = "生成二维码中...";
+      $("qrStatusText").style.color = "var(--muted)";
+      $("qrStatusText").textContent = "正在启动扫码配对会话...";
+      try {
+        const res = await api("/api/adb/qr/start", { method: "POST" });
+        currentQrSessionId = res.sessionId;
+        $("qrFrame").innerHTML = res.svg;
+        $("qrStatusText").style.color = "var(--ok)";
+        $("qrStatusText").textContent = res.message;
+        qrPollTimer = setInterval(async () => {
+          if (!currentQrSessionId) return;
+          try {
+            const st = await api(`/api/adb/qr/status?id=${encodeURIComponent(currentQrSessionId)}`);
+            $("qrStatusText").textContent = st.message;
+            if (st.status === "connected") {
+              stopQrPoll();
+              log(`扫码自动连接成功: ${st.device}`);
+              $("pairModal").classList.remove("open");
+              refreshHealthAndDevices();
+            } else if (st.status === "error" || st.status === "expired") {
+              stopQrPoll();
+              $("qrStatusText").style.color = "var(--err)";
+            }
+          } catch {}
+        }, 900);
+      } catch (e) {
+        $("qrStatusText").style.color = "var(--err)";
+        $("qrStatusText").textContent = `二维码生成失败: ${e.message}`;
+      }
+    }
+
+    $("tabQr").onclick = () => {
+      $("tabQr").classList.add("active");
+      $("tabManual").classList.remove("active");
+      $("paneQr").style.display = "flex";
+      $("paneManual").style.display = "none";
+      startQrSession();
+      loadMdnsDevices();
+    };
+    $("tabManual").onclick = () => {
+      $("tabManual").classList.add("active");
+      $("tabQr").classList.remove("active");
+      $("paneQr").style.display = "none";
+      $("paneManual").style.display = "flex";
+      stopQrPoll();
+    };
+    $("btnRefreshQr").onclick = () => {
+      startQrSession();
+      loadMdnsDevices();
+    };
+
+    $("btnOpenPair").onclick = () => {
+      closeDrawers();
+      $("pairStatus").textContent = "";
+      $("pairModal").classList.add("open");
+      $("tabQr").click();
+    };
+    $("btnClosePair").onclick = () => {
+      stopQrPoll();
+      $("pairModal").classList.remove("open");
+    };
+    $("btnDoPair").onclick = async () => {
+      const st = $("pairStatus");
+      st.style.color = "var(--muted)";
+      st.textContent = "正在配对...";
+      try {
+        const res = await api("/api/adb/pair", {
+          method: "POST",
+          body: JSON.stringify({ hostPort: $("pairAddr").value.trim(), code: $("pairCode").value.trim() }),
+        });
+        st.style.color = /success/i.test(res.output) ? "var(--ok)" : "var(--warn)";
+        st.textContent = `配对结果: ${res.output}`;
+        log(`无线配对结果: ${res.output}`);
+      } catch (e) {
+        st.style.color = "var(--err)";
+        st.textContent = `配对失败: ${e.message}`;
+        log(`配对失败: ${e.message}`);
+      }
+    };
+    $("btnDoConnect").onclick = async () => {
+      const st = $("pairStatus");
+      st.style.color = "var(--muted)";
+      st.textContent = "正在连接...";
+      try {
+        const res = await api("/api/adb/connect", {
+          method: "POST",
+          body: JSON.stringify({ hostPort: $("connectAddr").value.trim() }),
+        });
+        const ok = /connected to/i.test(res.output) && !/failed|cannot|unable/i.test(res.output);
+        st.style.color = ok ? "var(--ok)" : "var(--err)";
+        st.textContent = `连接结果: ${res.output}`;
+        log(`无线连接结果: ${res.output}`);
+        if (ok) {
+          $("pairModal").classList.remove("open");
+          refreshHealthAndDevices();
+        }
+      } catch (e) {
+        st.style.color = "var(--err)";
+        st.textContent = `连接失败: ${e.message}`;
+        log(`连接失败: ${e.message}`);
+      }
+    };
+
+    refreshHealthAndDevices();
+    startLoop();
+  </script>
+</body>
+</html>
