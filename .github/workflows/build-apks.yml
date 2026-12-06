@@ -1,0 +1,84 @@
+name: Build Android Remote APKs (Host & Client)
+
+on:
+  push:
+    paths:
+      - "android-app/**"
+      - "web/index.html"
+      - ".github/workflows/build-apks.yml"
+  workflow_dispatch:
+
+jobs:
+  build-apks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Build & sign android-remote-host.apk and android-remote-client.apk
+        run: |
+          set -euo pipefail
+          ANDROID_JAR=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -n 1)
+          BT_DIR=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          echo "Using android.jar: $ANDROID_JAR"
+          echo "Using build-tools: $BT_DIR"
+
+          mkdir -p build/apks
+          # Generate signing keystore for release APKs
+          keytool -genkeypair -v \
+            -keystore build/release.jks \
+            -storepass androidremote \
+            -keypass androidremote \
+            -alias androidremote \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=CatEacc, OU=android-remote, O=CatEacc, C=US"
+
+          build_one_apk() {
+            local NAME="$1"
+            local SRC_DIR="$2"
+            local MANIFEST="$3"
+            local EMBED_WEB="$4"
+
+            local WORK="build/$NAME"
+            rm -rf "$WORK"
+            mkdir -p "$WORK/classes" "$WORK/dex" "$WORK/assets"
+
+            javac -source 11 -target 11 -cp "$ANDROID_JAR" -d "$WORK/classes" $(find "$SRC_DIR" -name '*.java')
+            "$BT_DIR/d8" --min-api 26 --lib "$ANDROID_JAR" --output "$WORK/dex" $(find "$WORK/classes" -name '*.class')
+
+            if [[ "$EMBED_WEB" == "true" ]]; then
+              cp web/index.html "$WORK/assets/index.html"
+              "$BT_DIR/aapt2" link -o "$WORK/unsigned.apk" -I "$ANDROID_JAR" --manifest "$MANIFEST" -A "$WORK/assets" --auto-add-overlay
+            else
+              "$BT_DIR/aapt2" link -o "$WORK/unsigned.apk" -I "$ANDROID_JAR" --manifest "$MANIFEST" --auto-add-overlay
+            fi
+
+            (cd "$WORK/dex" && zip -u "../unsigned.apk" classes.dex)
+            "$BT_DIR/zipalign" -f 4 "$WORK/unsigned.apk" "$WORK/aligned.apk"
+            "$BT_DIR/apksigner" sign \
+              --ks build/release.jks \
+              --ks-pass pass:androidremote \
+              --key-pass pass:androidremote \
+              --out "build/apks/${NAME}.apk" \
+              "$WORK/aligned.apk"
+
+            "$BT_DIR/apksigner" verify "build/apks/${NAME}.apk"
+            ls -lh "build/apks/${NAME}.apk"
+          }
+
+          build_one_apk "android-remote-host" "android-app/host/src" "android-app/host/AndroidManifest.xml" "true"
+          build_one_apk "android-remote-client" "android-app/client/src" "android-app/client/AndroidManifest.xml" "false"
+
+      - name: Upload built APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-remote-apks
+          path: |
+            build/apks/android-remote-host.apk
+            build/apks/android-remote-client.apk
