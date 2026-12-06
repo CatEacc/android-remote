@@ -810,7 +810,34 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// Auto-reconnect previously paired wireless ADB devices via mDNS in the background
+let autoConnectBusy = false;
+async function autoReconnectPairedWireless() {
+  if (autoConnectBusy) return;
+  autoConnectBusy = true;
+  try {
+    const info = await adb.isAdbAvailable();
+    if (!info?.ok) return;
+    const [existing, services] = await Promise.all([
+      adb.listDevices().catch(() => []),
+      adb.discoverMdnsServices().catch(() => []),
+    ]);
+    const connectedIds = new Set(existing.map((d) => d.id));
+    for (const svc of services) {
+      if (svc.type !== "_adb-tls-connect._tcp" || !svc.address) continue;
+      if (connectedIds.has(svc.address)) continue;
+      await adb.connectWirelessAdb(svc.address).catch(() => {});
+    }
+  } catch {
+    // ignore background scan errors
+  } finally {
+    autoConnectBusy = false;
+  }
+}
+
 server.listen(PORT, HOST, () => {
   console.log(`android-remote Server listening on http://${HOST}:${PORT}`);
   console.log(`MCP Streamable HTTP endpoint: http://${HOST}:${PORT}/mcp`);
+  setTimeout(autoReconnectPairedWireless, 1500);
+  setInterval(autoReconnectPairedWireless, 12000).unref();
 });
