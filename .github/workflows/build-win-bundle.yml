@@ -6,8 +6,7 @@ on:
       - "server/**"
       - "web/**"
       - "relay/**"
-      - "scripts/start-win.bat"
-      - "scripts/win-launcher.mjs"
+      - "scripts/**"
       - ".github/workflows/build-win-bundle.yml"
   workflow_dispatch:
 
