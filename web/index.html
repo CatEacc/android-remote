@@ -1537,37 +1537,6 @@
         </div>
       </div>
 
-      <!-- Remote PC Host Book Modal (Win -> Win / macOS / Linux / Ubuntu / Debian) -->
-      <div class="desk-file-bg" id="remoteHostModalBg" style="z-index:120;">
-        <div class="desk-file-card" style="max-width:560px;background:var(--surface,#181a1f);color:var(--text,#f4f3ee);border:1px solid var(--border,rgba(255,255,255,0.14));">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <div>
-              <b style="font-size:16px;">连接远程电脑（Win / macOS / Linux）</b>
-              <div style="font-size:12px;color:var(--muted,#9ca3af);margin-top:2px;">填入另一台电脑的 AR远控 局域网地址或永久域名，直连 60 FPS 全屏互控</div>
-            </div>
-            <button type="button" id="btnRemoteHostClose" class="desk-opt" style="padding:5px 11px;">关闭</button>
-          </div>
-          <form id="remoteHostForm" style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <input type="text" id="rhName" placeholder="备注名（如：公司 Win / Ubuntu / Mac）" style="flex:1;min-width:150px;padding:8px 11px;border-radius:10px;border:1px solid var(--border,rgba(255,255,255,0.16));background:var(--bg,#111214);color:var(--text,#f4f3ee);font-size:13px;" />
-              <select id="rhOs" style="padding:8px 10px;border-radius:10px;border:1px solid var(--border,rgba(255,255,255,0.16));background:var(--bg,#111214);color:var(--text,#f4f3ee);font-size:13px;">
-                <option value="Windows">Windows</option>
-                <option value="macOS">macOS</option>
-                <option value="Ubuntu / Debian">Ubuntu / Debian</option>
-                <option value="Linux">Linux</option>
-              </select>
-            </div>
-            <input type="text" id="rhUrl" placeholder="远程地址或完整分享链接（如 https://ar.example.com/?token=... 或 http://192.168.1.50:57486）" required style="width:100%;padding:8px 11px;border-radius:10px;border:1px solid var(--border,rgba(255,255,255,0.16));background:var(--bg,#111214);color:var(--text,#f4f3ee);font-size:13px;font-family:monospace;" />
-            <div style="display:flex;gap:8px;align-items:center;">
-              <input type="text" id="rhToken" placeholder="访问口令 Token（若链接已含 ?token= 可留空自动提取）" style="flex:1;padding:8px 11px;border-radius:10px;border:1px solid var(--border,rgba(255,255,255,0.16));background:var(--bg,#111214);color:var(--text,#f4f3ee);font-size:13px;font-family:monospace;" />
-              <button type="submit" style="padding:8px 16px;border-radius:999px;border:none;background:#ffd600;color:#111214;font-weight:700;font-size:13px;cursor:pointer;white-space:nowrap;">保存并直连</button>
-            </div>
-          </form>
-          <div style="font-size:12px;color:var(--muted,#9ca3af);margin-top:10px;font-weight:600;">已保存的远程主机（仅存本机浏览器）</div>
-          <div id="remoteHostList" style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow:auto;margin-top:4px;"></div>
-        </div>
-      </div>
-
       <!-- Professional Operations Drawer -->
       <div class="desk-drawer-bg" id="deskDrawerBg">
         <div class="desk-drawer">
@@ -1643,6 +1612,37 @@
         </div>
       </div>
     </section>
+
+    <!-- Remote PC Host Book Modal (Top-Level so it opens from any view, dual-theme aware) -->
+    <div class="desk-file-bg" id="remoteHostModalBg" style="z-index:260;">
+      <div class="desk-file-card" style="max-width:560px;background:var(--card,var(--surface,#ffffff));color:var(--text,#111214);border:1px solid var(--border,rgba(17,18,20,0.14));backdrop-filter:blur(18px) saturate(160%);">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <div>
+            <b style="font-size:16px;color:var(--text,#111214);">连接远程电脑（Win / macOS / Linux）</b>
+            <div style="font-size:12px;color:var(--muted,#57534e);margin-top:2px;">填入另一台电脑的 AR远控 局域网地址或永久域名，直连 60 FPS 全屏互控</div>
+          </div>
+          <button type="button" id="btnRemoteHostClose" style="padding:5px 12px;border-radius:999px;border:1px solid var(--border,rgba(17,18,20,0.18));background:var(--bg,#f3f2ec);color:var(--text,#111214);font-size:12.5px;cursor:pointer;">关闭</button>
+        </div>
+        <form id="remoteHostForm" style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input type="text" id="rhName" placeholder="备注名（如：公司 Win / Ubuntu / Mac）" style="flex:1;min-width:150px;padding:8px 11px;border-radius:10px;border:1px solid var(--border,rgba(17,18,20,0.18));background:var(--bg,#f3f2ec);color:var(--text,#111214);font-size:13px;" />
+            <select id="rhOs" style="padding:8px 10px;border-radius:10px;border:1px solid var(--border,rgba(17,18,20,0.18));background:var(--bg,#f3f2ec);color:var(--text,#111214);font-size:13px;">
+              <option value="Windows">Windows</option>
+              <option value="macOS">macOS</option>
+              <option value="Ubuntu / Debian">Ubuntu / Debian</option>
+              <option value="Linux">Linux</option>
+            </select>
+          </div>
+          <input type="text" id="rhUrl" placeholder="远程地址或完整分享链接（如 https://ar.example.com/?token=... 或 http://192.168.1.50:57486）" required style="width:100%;padding:8px 11px;border-radius:10px;border:1px solid var(--border,rgba(17,18,20,0.18));background:var(--bg,#f3f2ec);color:var(--text,#111214);font-size:13px;font-family:monospace;" />
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input type="text" id="rhToken" placeholder="访问口令 Token（若链接已含 ?token= 可留空自动提取）" style="flex:1;padding:8px 11px;border-radius:10px;border:1px solid var(--border,rgba(17,18,20,0.18));background:var(--bg,#f3f2ec);color:var(--text,#111214);font-size:13px;font-family:monospace;" />
+            <button type="submit" style="padding:8px 16px;border-radius:999px;border:none;background:#ffd600;color:#111214;font-weight:700;font-size:13px;cursor:pointer;white-space:nowrap;">保存并直连</button>
+          </div>
+        </form>
+        <div style="font-size:12px;color:var(--muted,#57534e);margin-top:10px;font-weight:600;">已保存的远程主机（仅存本机浏览器）</div>
+        <div id="remoteHostList" style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow:auto;margin-top:4px;"></div>
+      </div>
+    </div>
   </main>
 
   <!-- Drawer Scrim -->
