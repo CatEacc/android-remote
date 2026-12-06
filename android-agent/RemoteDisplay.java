@@ -13,15 +13,21 @@ import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
-import android.media.Image;
-import android.media.ImageReader;
+import android.media.AudioFormat;
+import android.media.AudioRecord;
+import android.media.MediaCodec;
+import android.media.MediaCodecInfo;
+import android.media.MediaFormat;
+import android.media.MediaRecorder;
 import android.os.Looper;
 import android.util.Base64;
 import android.view.Surface;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.lang.reflect.Method;
+import java.nio.ByteBuffer;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -31,17 +37,22 @@ import java.util.Set;
  * RemoteDisplay — Clean-room Android Headless Agent (Apache-2.0).
  *
  * Commands (invoked on-device via ADB / Shizuku shell privilege):
- *   1) List all launchable apps with localized labels + 64x64 PNG icons (NDJSON):
- *      CLASSPATH=/data/local/tmp/android-remote-agent.dex app_process / site.cateacc.androidremote.RemoteDisplay apps
+ *   1) apps:
+ *      Lists all launchable apps with localized labels + 64x64 PNG icons (NDJSON on stdout).
  *
- *   2) Create an isolated headless VirtualDisplay (runs apps while physical screen is locked):
- *      CLASSPATH=/data/local/tmp/android-remote-agent.dex app_process / site.cateacc.androidremote.RemoteDisplay display 720 1560 320
+ *   2) display <width> <height> <dpi> <bitrate>:
+ *      Creates an isolated headless VirtualDisplay attached to hardware MediaCodec H.264 encoder.
+ *      Emits "ANDROID_REMOTE_VD_ID=<id>" on stderr and raw Annex-B H.264 stream on stdout.
+ *
+ *   3) audio [sampleRate]:
+ *      Streams 48kHz stereo 16-bit PCM system media audio on stdout via REMOTE_SUBMIX AudioRecord.
  */
 public final class RemoteDisplay {
 
-    private static final int DEFAULT_WIDTH = 720;
-    private static final int DEFAULT_HEIGHT = 1560;
-    private static final int DEFAULT_DPI = 320;
+    private static final int DEFAULT_WIDTH = 540;
+    private static final int DEFAULT_HEIGHT = 1200;
+    private static final int DEFAULT_DPI = 240;
+    private static final int DEFAULT_BITRATE = 4_000_000;
     private static final int ICON_SIZE = 64;
 
     public static void main(String[] args) {
@@ -54,17 +65,26 @@ public final class RemoteDisplay {
                 System.exit(0);
                 return;
             }
+            if ("audio".equals(cmd)) {
+                int sampleRate = args.length > 1 ? parsePositive(args[1], 48000) : 48000;
+                runAudioStream(sampleRate);
+                System.exit(0);
+                return;
+            }
             int offset = "display".equals(cmd) ? 1 : 0;
             int width = args.length > offset ? parsePositive(args[offset], DEFAULT_WIDTH) : DEFAULT_WIDTH;
             int height = args.length > offset + 1 ? parsePositive(args[offset + 1], DEFAULT_HEIGHT) : DEFAULT_HEIGHT;
             int dpi = args.length > offset + 2 ? parsePositive(args[offset + 2], DEFAULT_DPI) : DEFAULT_DPI;
-            runVirtualDisplay(width, height, dpi);
+            int bitrate = args.length > offset + 3 ? parsePositive(args[offset + 3], DEFAULT_BITRATE) : DEFAULT_BITRATE;
+            runVirtualDisplayH264(width, height, dpi, bitrate);
         } catch (Throwable t) {
             System.err.println("ANDROID_REMOTE_AGENT_ERROR " + t.getClass().getName() + ": " + t.getMessage());
             t.printStackTrace(System.err);
             System.exit(1);
         }
     }
+
+    // ==================== 1. Real App Labels + PNG Icons ====================
 
     private static void dumpLaunchableApps() throws Exception {
         Class<?> atCls = Class.forName("android.app.ActivityThread");
@@ -79,7 +99,6 @@ public final class RemoteDisplay {
 
         Set<String> seen = new HashSet<>();
         StringBuilder sb = new StringBuilder(1024);
-        int errLogged = 0;
 
         for (ResolveInfo ri : list) {
             if (ri == null || ri.activityInfo == null) continue;
@@ -87,20 +106,11 @@ public final class RemoteDisplay {
             if (pkg == null || !seen.add(pkg)) continue;
 
             CharSequence rawLabel = null;
-            try {
-                rawLabel = ri.loadLabel(pm);
-            } catch (Throwable ignored) {}
+            try { rawLabel = ri.loadLabel(pm); } catch (Throwable ignored) {}
             String label = (rawLabel != null && rawLabel.length() > 0) ? rawLabel.toString() : pkg;
 
             String iconB64 = "";
-            try {
-                iconB64 = extractIconBase64(pm, ri);
-            } catch (Throwable e) {
-                if (errLogged < 3) {
-                    errLogged++;
-                    System.err.println("ICON_ERR " + pkg + ": " + e.getClass().getName() + ": " + e.getMessage());
-                }
-            }
+            try { iconB64 = extractIconBase64(pm, ri); } catch (Throwable ignored) {}
 
             sb.setLength(0);
             sb.append("{\"packageName\":\"").append(jsonEsc(pkg))
@@ -116,7 +126,6 @@ public final class RemoteDisplay {
         int iconRes = ri.getIconResource();
         if (iconRes == 0 && ai != null) iconRes = ai.icon;
 
-        // Tier 1: Direct APK Resources (bypasses OEM launcher/theme hooks that fail in app_process)
         Drawable d = null;
         Resources res = null;
         if (ai != null && iconRes != 0) {
@@ -125,19 +134,12 @@ public final class RemoteDisplay {
                 d = res.getDrawableForDensity(iconRes, 320, null);
             } catch (Throwable ignored) {}
             if (d == null && res != null) {
-                try {
-                    d = res.getDrawable(iconRes, null);
-                } catch (Throwable ignored) {}
+                try { d = res.getDrawable(iconRes, null); } catch (Throwable ignored) {}
             }
         }
-
-        // Tier 2: Standard ResolveInfo.loadIcon fallback
         if (d == null) {
-            try {
-                d = ri.loadIcon(pm);
-            } catch (Throwable ignored) {}
+            try { d = ri.loadIcon(pm); } catch (Throwable ignored) {}
         }
-
         if (d != null) {
             if (d instanceof BitmapDrawable) {
                 Bitmap src = ((BitmapDrawable) d).getBitmap();
@@ -156,8 +158,6 @@ public final class RemoteDisplay {
             bmp.recycle();
             return out;
         }
-
-        // Tier 3: Raw resource stream (PNG / WebP) directly from APK
         if (res != null && iconRes != 0) {
             try (InputStream is = res.openRawResource(iconRes)) {
                 Bitmap raw = BitmapFactory.decodeStream(is);
@@ -170,7 +170,6 @@ public final class RemoteDisplay {
                 }
             } catch (Throwable ignored) {}
         }
-
         return "";
     }
 
@@ -180,21 +179,58 @@ public final class RemoteDisplay {
         return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
     }
 
-    private static void runVirtualDisplay(int width, int height, int dpi) throws Exception {
-        System.out.println("ANDROID_REMOTE_AGENT_BOOT width=" + width + " height=" + height + " dpi=" + dpi);
-        ImageReader reader = ImageReader.newInstance(width, height, 0x1 /* RGBA_8888 */, 2);
-        Surface surface = reader.getSurface();
-        VirtualDisplay vd = createVirtualDisplayReflect("AndroidRemote-Headless", width, height, dpi, surface);
+    // ==================== 2. Headless VirtualDisplay + MediaCodec H.264 ====================
+
+    private static void runVirtualDisplayH264(int width, int height, int dpi, int bitrate) throws Exception {
+        // Align dimensions to multiples of 16 for broad hardware AVC encoder compatibility
+        int w = Math.max(240, (width / 16) * 16);
+        int h = Math.max(400, (height / 16) * 16);
+
+        MediaFormat format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h);
+        format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+        format.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
+        format.setInteger(MediaFormat.KEY_FRAME_RATE, 30);
+        format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
+        format.setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000L);
+
+        MediaCodec codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
+        codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+        Surface surface = codec.createInputSurface();
+
+        VirtualDisplay vd = createVirtualDisplayReflect("AndroidRemote-Virtual", w, h, dpi, surface);
         int displayId = vd.getDisplay().getDisplayId();
-        System.out.println("ANDROID_REMOTE_VIRTUAL_DISPLAY_READY displayId=" + displayId);
-        System.out.flush();
+        System.err.println("ANDROID_REMOTE_VD_ID=" + displayId + " SIZE=" + w + "x" + h);
+        System.err.flush();
 
-        reader.setOnImageAvailableListener(r -> {
-            Image img = r.acquireLatestImage();
-            if (img != null) img.close();
-        }, null);
+        codec.start();
+        OutputStream out = System.out;
+        MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+        byte[] copyBuf = new byte[256 * 1024];
 
-        Looper.loop();
+        try {
+            while (true) {
+                int idx = codec.dequeueOutputBuffer(info, 50_000L);
+                if (idx >= 0) {
+                    if (info.size > 0) {
+                        ByteBuffer bb = codec.getOutputBuffer(idx);
+                        if (bb != null) {
+                            bb.position(info.offset);
+                            bb.limit(info.offset + info.size);
+                            if (info.size > copyBuf.length) copyBuf = new byte[info.size];
+                            bb.get(copyBuf, 0, info.size);
+                            out.write(copyBuf, 0, info.size);
+                            out.flush();
+                        }
+                    }
+                    codec.releaseOutputBuffer(idx, false);
+                    if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break;
+                }
+            }
+        } finally {
+            try { codec.stop(); } catch (Throwable ignored) {}
+            try { codec.release(); } catch (Throwable ignored) {}
+            try { vd.release(); } catch (Throwable ignored) {}
+        }
     }
 
     private static VirtualDisplay createVirtualDisplayReflect(
@@ -223,6 +259,50 @@ public final class RemoteDisplay {
             }
         }
         throw new UnsupportedOperationException("No compatible DisplayManagerGlobal.createVirtualDisplay overload found");
+    }
+
+    // ==================== 3. Live System Audio Stream (48kHz Stereo PCM16) ====================
+
+    private static void runAudioStream(int sampleRate) throws Exception {
+        int channelMask = AudioFormat.CHANNEL_IN_STEREO;
+        int encoding = AudioFormat.ENCODING_PCM_16BIT;
+        int minBuf = AudioRecord.getMinBufferSize(sampleRate, channelMask, encoding);
+        int bufSize = Math.max(minBuf * 2, 16384);
+
+        AudioRecord recorder = new AudioRecord.Builder()
+                .setAudioSource(MediaRecorder.AudioSource.REMOTE_SUBMIX)
+                .setAudioFormat(new AudioFormat.Builder()
+                        .setEncoding(encoding)
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(channelMask)
+                        .build())
+                .setBufferSizeInBytes(bufSize)
+                .build();
+
+        if (recorder.getState() != AudioRecord.STATE_INITIALIZED) {
+            throw new IllegalStateException("AudioRecord REMOTE_SUBMIX failed to initialize");
+        }
+
+        System.err.println("ANDROID_REMOTE_AUDIO_READY rate=" + sampleRate + " ch=2 fmt=pcm16le");
+        System.err.flush();
+
+        byte[] chunk = new byte[3840]; // ~20ms at 48kHz stereo 16-bit
+        OutputStream out = System.out;
+        recorder.startRecording();
+        try {
+            while (true) {
+                int n = recorder.read(chunk, 0, chunk.length);
+                if (n > 0) {
+                    out.write(chunk, 0, n);
+                    out.flush();
+                } else if (n < 0) {
+                    break;
+                }
+            }
+        } finally {
+            try { recorder.stop(); } catch (Throwable ignored) {}
+            try { recorder.release(); } catch (Throwable ignored) {}
+        }
     }
 
     private static String jsonEsc(String s) {
