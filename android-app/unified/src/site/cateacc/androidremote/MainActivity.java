@@ -49,6 +49,7 @@ public final class MainActivity extends Activity {
     private WebView webView;
     private Button btnHomePill;
     private boolean inRemoteMode = false;
+    private boolean lastLoadFailed = false;
     private PermissionRequest pendingWebPermission = null;
 
     @Override
@@ -70,13 +71,32 @@ public final class MainActivity extends Activity {
         webView.addJavascriptInterface(new Bridge(), "AndroidBridge");
         webView.setWebViewClient(new WebViewClient() {
             @Override
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                if (url != null && url.startsWith("file:///android_asset/")) {
+                    lastLoadFailed = false;
+                    inRemoteMode = false;
+                    btnHomePill.setVisibility(View.GONE);
+                } else {
+                    lastLoadFailed = false;
+                }
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 boolean isHome = (url == null || url.startsWith("file:///android_asset/"));
-                inRemoteMode = !isHome;
-                applySystemBars(isHome);
-                webView.setBackgroundColor(Color.parseColor(isHome ? "#F5F7FA" : "#06070B"));
-                btnHomePill.setVisibility(isHome ? View.GONE : View.VISIBLE);
+                if (isHome || lastLoadFailed) {
+                    inRemoteMode = false;
+                    applySystemBars(true);
+                    webView.setBackgroundColor(Color.parseColor("#F5F7FA"));
+                    btnHomePill.setVisibility(View.GONE);
+                } else {
+                    inRemoteMode = true;
+                    applySystemBars(false);
+                    webView.setBackgroundColor(Color.parseColor("#06070B"));
+                    btnHomePill.setVisibility(View.VISIBLE);
+                }
             }
 
             @Override
@@ -85,10 +105,12 @@ public final class MainActivity extends Activity {
                 if (request != null && request.isForMainFrame()) {
                     String failedUrl = request.getUrl() != null ? request.getUrl().toString() : "";
                     if (!failedUrl.startsWith("file:///android_asset/")) {
+                        lastLoadFailed = true;
                         runOnUiThread(() -> {
+                            btnHomePill.setVisibility(View.GONE);
                             Toast.makeText(
                                     MainActivity.this,
-                                    "无法连接设备，请检查同一Wi-Fi及电脑防火墙是否放行端口",
+                                    "无法连接设备，请检查网络或使用公网直连扫码",
                                     Toast.LENGTH_LONG
                             ).show();
                             showHome();
