@@ -22,10 +22,140 @@ function parseCliArg(flag) {
 }
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = path.resolve(__dirname, "..");
+const BIN_DIR = path.join(ROOT_DIR, "bin");
 const WEB_DIR = path.resolve(__dirname, "..", "web");
 const PORT = Number(parseCliArg("--port") || parseCliArg("-p") || process.env.PORT || 8787);
 const HOST = parseCliArg("--host") || process.env.HOST || "127.0.0.1";
 const AUTH_TOKEN = (process.env.ANDROID_REMOTE_TOKEN || "").trim();
+
+// ================= Built-in One-Click Cloudflare Quick Tunnel (Zero-Firewall) =================
+const publicTunnel = {
+  status: "idle", // idle | downloading | starting | running | error
+  message: "未开启",
+  publicUrl: "",
+  shareUrl: "",
+  svg: "",
+  token: "",
+  child: null,
+};
+
+function getEffectiveToken() {
+  return AUTH_TOKEN || publicTunnel.token || "";
+}
+
+function isLocalLoopback(req) {
+  if (req.headers["cf-connecting-ip"] || req.headers["x-forwarded-for"]) return false;
+  const addr = req.socket?.remoteAddress || "";
+  return addr === "127.0.0.1" || addr === "::1" || addr === "::ffff:127.0.0.1";
+}
+
+function getCloudflaredBinaryPath() {
+  const isWin = process.platform === "win32";
+  return path.join(BIN_DIR, isWin ? "cloudflared.exe" : "cloudflared");
+}
+
+function getCloudflaredDownloadUrl() {
+  const p = process.platform;
+  const a = process.arch;
+  const base = "https://github.com/cloudflare/cloudflared/releases/latest/download";
+  if (p === "win32") return `${base}/cloudflared-windows-${a === "ia32" ? "386" : "amd64"}.exe`;
+  if (p === "linux") return `${base}/cloudflared-linux-${a === "arm64" ? "arm64" : "amd64"}`;
+  if (p === "darwin") return `${base}/cloudflared-darwin-${a === "arm64" ? "arm64" : "amd64"}.tgz`;
+  throw new Error(`Unsupported platform: ${p}/${a}`);
+}
+
+async function ensureCloudflaredBinary() {
+  const localBin = getCloudflaredBinaryPath();
+  if (fs.existsSync(localBin) && fs.statSync(localBin).size > 1_000_000) return localBin;
+  fs.mkdirSync(BIN_DIR, { recursive: true });
+  publicTunnel.status = "downloading";
+  publicTunnel.message = "首次开启，正在下载官方 cloudflared 组件...";
+  const dlUrl = getCloudflaredDownloadUrl();
+  const resp = await fetch(dlUrl, { redirect: "follow" });
+  if (!resp.ok) throw new Error(`下载 cloudflared 失败 (HTTP ${resp.status})`);
+  const buf = Buffer.from(await resp.arrayBuffer());
+  const tmpPath = localBin + ".tmp";
+  fs.writeFileSync(tmpPath, buf);
+  fs.renameSync(tmpPath, localBin);
+  if (process.platform !== "win32") fs.chmodSync(localBin, 0o755);
+  return localBin;
+}
+
+function stopPublicTunnel() {
+  if (publicTunnel.child) {
+    try { publicTunnel.child.kill(); } catch {}
+    publicTunnel.child = null;
+  }
+  publicTunnel.status = "idle";
+  publicTunnel.message = "已关闭";
+  publicTunnel.publicUrl = "";
+  publicTunnel.shareUrl = "";
+  publicTunnel.svg = "";
+  publicTunnel.token = "";
+}
+
+async function startPublicTunnel() {
+  if (publicTunnel.status === "running" || publicTunnel.status === "starting" || publicTunnel.status === "downloading") {
+    return;
+  }
+  publicTunnel.status = "starting";
+  publicTunnel.message = "正在准备 Cloudflare 加密出站隧道...";
+  publicTunnel.publicUrl = "";
+  publicTunnel.shareUrl = "";
+  publicTunnel.svg = "";
+  if (!AUTH_TOKEN) {
+    publicTunnel.token = crypto.randomBytes(9).toString("base64url");
+  }
+
+  try {
+    const bin = await ensureCloudflaredBinary();
+    publicTunnel.status = "starting";
+    publicTunnel.message = "正在连接 Cloudflare 边缘节点（纯出站免防火墙）...";
+
+    const child = spawn(
+      bin,
+      ["tunnel", "--url", `http://127.0.0.1:${PORT}`, "--no-autoupdate", "--protocol", "http2"],
+      { stdio: ["ignore", "pipe", "pipe"], windowsHide: true }
+    );
+    publicTunnel.child = child;
+
+    const onOutput = (chunk) => {
+      const text = chunk.toString("utf8");
+      const m = text.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i);
+      if (m && publicTunnel.status !== "running") {
+        publicTunnel.publicUrl = m[0];
+        const tk = getEffectiveToken();
+        publicTunnel.shareUrl = tk ? `${m[0]}/?ar_token=${encodeURIComponent(tk)}` : `${m[0]}/`;
+        try {
+          publicTunnel.svg = renderQrSvg(publicTunnel.shareUrl, { margin: 4, moduleSize: 5 });
+        } catch {
+          publicTunnel.svg = "";
+        }
+        publicTunnel.status = "running";
+        publicTunnel.message = "公网加密直连已就绪（无视防火墙 / 5G 也可扫码）";
+      }
+    };
+    child.stdout.on("data", onOutput);
+    child.stderr.on("data", onOutput);
+    child.on("exit", (code) => {
+      if (publicTunnel.child === child) {
+        publicTunnel.child = null;
+        if (publicTunnel.status !== "idle") {
+          publicTunnel.status = "error";
+          publicTunnel.message = `隧道进程已退出 (code=${code ?? 0})`;
+        }
+      }
+    });
+  } catch (err) {
+    publicTunnel.status = "error";
+    publicTunnel.message = err.message || "启动失败";
+  }
+}
+
+process.on("exit", stopPublicTunnel);
+process.on("SIGINT", () => { stopPublicTunnel(); process.exit(0); });
+process.on("SIGTERM", () => { stopPublicTunnel(); process.exit(0); });
 
 // ================= Built-in Interactive Demo Device (when no physical ADB device attached) =================
 
@@ -343,11 +473,13 @@ function parseCookies(req) {
 }
 
 function checkAuth(req) {
-  if (!AUTH_TOKEN) return true;
+  const activeToken = getEffectiveToken();
+  if (!activeToken) return true;
+  if (!AUTH_TOKEN && isLocalLoopback(req)) return true;
   const auth = req.headers.authorization || "";
-  if (auth === `Bearer ${AUTH_TOKEN}`) return true;
+  if (auth === `Bearer ${activeToken}`) return true;
   const cookies = parseCookies(req);
-  if (cookies.ar_token === AUTH_TOKEN) return true;
+  if (cookies.ar_token === activeToken) return true;
   return false;
 }
 
@@ -385,10 +517,11 @@ const server = http.createServer(async (req, res) => {
     // 1. Static Web Console (supports ?ar_token=... QR auto-login cookie)
     if (req.method === "GET" && (pathname === "/" || pathname === "/index.html")) {
       const qsToken = url.searchParams.get("ar_token");
-      if (AUTH_TOKEN && qsToken && qsToken === AUTH_TOKEN) {
+      const activeToken = getEffectiveToken();
+      if (activeToken && qsToken && qsToken === activeToken) {
         res.writeHead(302, {
           Location: "/",
-          "Set-Cookie": `ar_token=${encodeURIComponent(AUTH_TOKEN)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`,
+          "Set-Cookie": `ar_token=${encodeURIComponent(activeToken)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`,
         });
         res.end();
         return;
@@ -447,6 +580,26 @@ const server = http.createServer(async (req, res) => {
         urls,
         svg,
       });
+    }
+
+    // 3c. One-click Cloudflare Quick Tunnel (bypasses all firewalls & AP isolation)
+    if (req.method === "GET" && pathname === "/api/tunnel/status") {
+      return sendJson(res, 200, {
+        ok: true,
+        status: publicTunnel.status,
+        message: publicTunnel.message,
+        publicUrl: publicTunnel.publicUrl,
+        shareUrl: publicTunnel.shareUrl,
+        svg: publicTunnel.svg,
+      });
+    }
+    if (req.method === "POST" && pathname === "/api/tunnel/start") {
+      startPublicTunnel();
+      return sendJson(res, 200, { ok: true, status: publicTunnel.status, message: publicTunnel.message });
+    }
+    if (req.method === "POST" && pathname === "/api/tunnel/stop") {
+      stopPublicTunnel();
+      return sendJson(res, 200, { ok: true, status: "idle", message: "已关闭" });
     }
 
     // 4. Device list
