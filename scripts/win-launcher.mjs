@@ -80,18 +80,18 @@ function hasFirewallRuleForNode(nodeExe) {
   const out = (res.stdout || "").toLowerCase();
   if (!out.includes(nodeExe.toLowerCase())) return false;
 
-  // Also ensure Windows did not leave any higher-priority "Action: Block" rule for this node.exe
+  // Also ensure Windows did not leave any higher-priority "Action: Block" / "操作: 阻止" rule for this node.exe
   const all = spawnSync(
     "netsh",
     ["advfirewall", "firewall", "show", "rule", "name=all", "dir=in", "verbose"],
     { encoding: "utf8", windowsHide: true, maxBuffer: 16 * 1024 * 1024 }
   );
   if (all.status === 0 && all.stdout) {
-    const blocks = all.stdout.split(/(?=Rule Name:)/i);
+    const blocks = all.stdout.split(/(?=Rule Name:|规则名称:|規則名稱:)/i);
     const target = nodeExe.toLowerCase();
     for (const b of blocks) {
       const low = b.toLowerCase();
-      if (low.includes(target) && /action:\s*block/i.test(b)) {
+      if (low.includes(target) && /(?:action\s*:\s*block|操作\s*:\s*(?:阻止|封鎖))/i.test(b)) {
         return false;
       }
     }
