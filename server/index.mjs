@@ -1,0 +1,552 @@
+#!/usr/bin/env node
+/**
+ * android-remote Server — Multi-Device Android Control Plane + Built-in MCP Server
+ * Zero third-party dependencies (Node.js 20+ ESM).
+ */
+
+import { spawn } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import * as adb from "./adb.mjs";
+import { handleMcpRpc } from "./mcp.mjs";
+import { renderQrSvg } from "./qr.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const WEB_DIR = path.resolve(__dirname, "..", "web");
+const PORT = Number(process.env.PORT || 8787);
+const HOST = process.env.HOST || "127.0.0.1";
+const AUTH_TOKEN = (process.env.ANDROID_REMOTE_TOKEN || "").trim();
+
+// ================= Built-in Interactive Demo Device (when no physical ADB device attached) =================
+
+const demoState = {
+  id: "demo-android",
+  name: "Android Demo 模拟机",
+  transport: "demo",
+  state: "online",
+  width: 540,
+  height: 1120,
+  displayId: 2,
+  mock: true,
+  activeApp: "android-remote Headless Home",
+  lastAction: "VirtualDisplay #2 ready (Screen Locked)",
+  lastTap: null,
+  typedText: "",
+  logs: [
+    "VirtualDisplay #2 initialized (540x1120)",
+    "Physical screen locked: true",
+    "MCP Server ready on POST /mcp",
+  ],
+};
+
+function renderDemoSvg() {
+  const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const tapMarker = demoState.lastTap
+    ? `<circle cx="${demoState.lastTap.x}" cy="${demoState.lastTap.y}" r="22" fill="rgba(255,255,255,0.18)" stroke="#ffffff" stroke-width="2" />`
+    : "";
+  const logLines = demoState.logs
+    .slice(-5)
+    .map((ln, idx) => `<text x="36" y="${796 + idx * 40}" fill="#d4d4d8" font-family="Consolas,monospace" font-size="22">&gt; ${esc(ln.slice(0, 34))}</text>`)
+    .join("");
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="540" height="1120" viewBox="0 0 540 1120">
+    <defs>
+      <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#090a0f"/>
+        <stop offset="100%" stop-color="#12131c"/>
+      </linearGradient>
+    </defs>
+    <rect width="540" height="1120" fill="url(#bg)"/>
+    <text x="34" y="56" fill="#f4f4f5" font-family="Segoe UI,sans-serif" font-size="24" font-weight="700">${new Date().toTimeString().slice(0, 5)}</text>
+    <text x="506" y="56" fill="#4ade80" font-family="Consolas,monospace" font-size="20" font-weight="600" text-anchor="end">VIRTUAL DISPLAY #2</text>
+
+    <rect x="24" y="96" width="492" height="184" rx="24" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)"/>
+    <text x="48" y="152" fill="#ffffff" font-family="Segoe UI,sans-serif" font-size="34" font-weight="800">android-remote</text>
+    <text x="48" y="198" fill="#d4d4d8" font-family="Segoe UI,sans-serif" font-size="23">当前运行: ${esc(demoState.activeApp.slice(0, 22))}</text>
+    <text x="48" y="242" fill="#a1a1aa" font-family="Segoe UI,sans-serif" font-size="20">物理屏幕已锁定 · 后台独立虚拟屏</text>
+
+    <g font-family="Segoe UI,sans-serif" font-size="26" font-weight="700" fill="#ffffff">
+      <rect x="24" y="308" width="236" height="114" rx="20" fill="rgba(255,255,255,0.07)" stroke="rgba(255,255,255,0.15)"/>
+      <text x="142" y="375" text-anchor="middle">Settings</text>
+      <rect x="280" y="308" width="236" height="114" rx="20" fill="rgba(255,255,255,0.07)" stroke="rgba(255,255,255,0.15)"/>
+      <text x="398" y="375" text-anchor="middle">Telegram</text>
+      <rect x="24" y="442" width="236" height="114" rx="20" fill="rgba(255,255,255,0.07)" stroke="rgba(255,255,255,0.15)"/>
+      <text x="142" y="509" text-anchor="middle">Chrome</text>
+      <rect x="280" y="442" width="236" height="114" rx="20" fill="rgba(255,255,255,0.07)" stroke="rgba(255,255,255,0.15)"/>
+      <text x="398" y="509" text-anchor="middle">TikTok</text>
+    </g>
+
+    <rect x="24" y="584" width="492" height="120" rx="20" fill="rgba(0,0,0,0.48)" stroke="rgba(255,255,255,0.14)"/>
+    <text x="44" y="626" fill="#a1a1aa" font-family="Consolas,monospace" font-size="18">LAST ACTION / INPUT</text>
+    <text x="44" y="674" fill="#ffffff" font-family="Consolas,monospace" font-size="25" font-weight="600">${esc((demoState.typedText || demoState.lastAction).slice(0, 28))}</text>
+
+    <rect x="24" y="728" width="492" height="316" rx="20" fill="rgba(0,0,0,0.48)" stroke="rgba(255,255,255,0.12)"/>
+    <text x="36" y="762" fill="#a1a1aa" font-family="Consolas,monospace" font-size="18">LIVE EVENT LOG</text>
+    ${logLines}
+
+    ${tapMarker}
+    <rect x="180" y="1084" width="180" height="7" rx="3.5" fill="rgba(255,255,255,0.42)"/>
+  </svg>`;
+}
+
+// Active headless VirtualDisplays keyed by deviceId -> { displayId, width, height }
+const activeVirtualDisplays = new Map();
+
+// ================= Unified Device Controller =================
+
+const controller = {
+  async listDevices() {
+    const adbStatus = await adb.isAdbAvailable();
+    let real = [];
+    if (adbStatus.ok) {
+      real = await adb.listAdbDevices().catch(() => []);
+    }
+    return real.length > 0 ? real : [
+      {
+        id: demoState.id,
+        name: demoState.name,
+        transport: demoState.transport,
+        state: demoState.state,
+        width: demoState.width,
+        height: demoState.height,
+        displayId: demoState.displayId,
+        mock: true,
+      },
+    ];
+  },
+
+  async resolveDeviceId(requestedId) {
+    const list = await this.listDevices();
+    if (!list.length) throw new Error("No Android device connected.");
+    if (requestedId) {
+      const hit = list.find((d) => d.id === requestedId);
+      if (hit) return hit.id;
+      throw new Error(`Device not found: ${requestedId}`);
+    }
+    return list[0].id;
+  },
+
+  async screenshot(deviceId) {
+    if (deviceId === demoState.id) {
+      return { buffer: Buffer.from(renderDemoSvg(), "utf8"), mimeType: "image/svg+xml" };
+    }
+    const buf = await adb.captureScreenshotPng(deviceId);
+    return { buffer: buf, mimeType: "image/png" };
+  },
+
+  async tap(deviceId, x, y, displayId = null) {
+    if (deviceId === demoState.id) {
+      demoState.lastTap = { x: Math.round(x), y: Math.round(y) };
+      demoState.lastAction = `tap(${Math.round(x)}, ${Math.round(y)})`;
+      demoState.logs.push(demoState.lastAction);
+      return;
+    }
+    await adb.sendTap(deviceId, x, y, displayId);
+  },
+
+  async swipe(deviceId, x1, y1, x2, y2, durationMs = 260, displayId = null) {
+    if (deviceId === demoState.id) {
+      demoState.lastAction = `swipe(${Math.round(x1)},${Math.round(y1)} -> ${Math.round(x2)},${Math.round(y2)})`;
+      demoState.logs.push(demoState.lastAction);
+      return;
+    }
+    await adb.sendSwipe(deviceId, x1, y1, x2, y2, durationMs, displayId);
+  },
+
+  async typeText(deviceId, text, displayId = null) {
+    if (deviceId === demoState.id) {
+      demoState.typedText = String(text || "");
+      demoState.lastAction = `type("${demoState.typedText.slice(0, 24)}")`;
+      demoState.logs.push(demoState.lastAction);
+      return;
+    }
+    await adb.sendText(deviceId, text, displayId);
+  },
+
+  async pressKey(deviceId, key, displayId = null) {
+    if (deviceId === demoState.id) {
+      demoState.lastAction = `key(${key})`;
+      if (String(key).toUpperCase() === "HOME") demoState.activeApp = "android-remote Headless Home";
+      demoState.logs.push(demoState.lastAction);
+      return;
+    }
+    await adb.sendKey(deviceId, key, displayId);
+  },
+
+  async listApps(deviceId, opts = {}) {
+    if (deviceId === demoState.id) {
+      return [
+        { packageName: "com.android.settings", label: "设置", icon: "" },
+        { packageName: "org.telegram.messenger", label: "Telegram", icon: "" },
+        { packageName: "com.android.chrome", label: "Chrome", icon: "" },
+        { packageName: "com.zhiliaoapp.musically", label: "TikTok", icon: "" },
+      ];
+    }
+    return await adb.listRichApps(deviceId, opts);
+  },
+
+  async launchApp(deviceId, pkg, displayId = null) {
+    if (deviceId === demoState.id) {
+      demoState.activeApp = pkg;
+      demoState.lastAction = `launch(${pkg})`;
+      demoState.logs.push(demoState.lastAction);
+      return;
+    }
+    await adb.launchApp(deviceId, pkg, displayId);
+  },
+};
+
+// ================= Wireless ADB QR Pairing Sessions =================
+
+const qrSessions = new Map();
+
+function createQrPairingSession() {
+  const id = crypto.randomBytes(6).toString("hex");
+  const service = `ar-${crypto.randomBytes(4).toString("hex")}`;
+  const password = crypto.randomBytes(8).toString("hex").slice(0, 12);
+  const payload = `WIFI:T:ADB;S:${service};P:${password};;`;
+  const svg = renderQrSvg(payload, { margin: 4, moduleSize: 6 });
+
+  const session = {
+    id,
+    service,
+    password,
+    payload,
+    svg,
+    status: "waiting_scan",
+    message: "等待手机扫描二维码...",
+    device: null,
+    createdAt: Date.now(),
+    expiresAt: Date.now() + 120_000,
+    timer: null,
+  };
+  qrSessions.set(id, session);
+
+  let busy = false;
+  session.timer = setInterval(async () => {
+    if (busy) return;
+    if (Date.now() > session.expiresAt) {
+      session.status = "expired";
+      session.message = "二维码已过期，请点击刷新二维码重试。";
+      clearInterval(session.timer);
+      return;
+    }
+    busy = true;
+    try {
+      const svcs = await adb.listMdnsServices();
+      if (session.status === "waiting_scan") {
+        const pairSvc =
+          svcs.find((s) => s.type.includes("_adb-tls-pairing") && s.instance === session.service) ||
+          svcs.find((s) => s.type.includes("_adb-tls-pairing"));
+        if (pairSvc) {
+          session.status = "pairing";
+          session.message = `发现设备 ${pairSvc.hostPort}，正在自动配对...`;
+          const pairOut = await adb.pairWirelessAdb(pairSvc.hostPort, session.password);
+          if (!/success/i.test(pairOut)) {
+            session.status = "error";
+            session.message = `配对失败: ${pairOut}`;
+            clearInterval(session.timer);
+            return;
+          }
+          session.pairedIp = pairSvc.ip;
+          session.status = "connecting";
+          session.message = `配对成功 (${pairSvc.ip})，正在自动连接无线调试...`;
+        }
+      }
+      if (session.status === "connecting") {
+        const connSvc =
+          svcs.find((s) => s.type.includes("_adb-tls-connect") && (!session.pairedIp || s.ip === session.pairedIp)) ||
+          svcs.find((s) => s.type.includes("_adb-tls-connect"));
+        if (connSvc) {
+          const connOut = await adb.connectWirelessAdb(connSvc.hostPort);
+          if (/connected to/i.test(connOut) && !/failed|cannot|unable/i.test(connOut)) {
+            session.status = "connected";
+            session.device = connSvc.hostPort;
+            session.message = `已自动连接 ${connSvc.hostPort}`;
+            clearInterval(session.timer);
+          }
+        }
+      }
+    } catch (e) {
+      session.status = "error";
+      session.message = `配对异常: ${e?.message || String(e)}`;
+      clearInterval(session.timer);
+    } finally {
+      busy = false;
+    }
+  }, 800);
+
+  return session;
+}
+
+// ================= HTTP Server =================
+
+function sendJson(res, status, obj) {
+  const body = JSON.stringify(obj);
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+  });
+  res.end(body);
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let raw = "";
+    req.on("data", (chunk) => {
+      raw += chunk;
+      if (raw.length > 2 * 1024 * 1024) reject(new Error("Payload too large"));
+    });
+    req.on("end", () => {
+      if (!raw.trim()) return resolve({});
+      try { resolve(JSON.parse(raw)); } catch (e) { reject(e); }
+    });
+    req.on("error", reject);
+  });
+}
+
+function checkAuth(req) {
+  if (!AUTH_TOKEN) return true;
+  const auth = req.headers.authorization || "";
+  return auth === `Bearer ${AUTH_TOKEN}`;
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url || "/", `http://${req.headers.host || "127.0.0.1"}`);
+  const pathname = url.pathname;
+
+  try {
+    // 1. Static Web Console
+    if (req.method === "GET" && (pathname === "/" || pathname === "/index.html")) {
+      const html = fs.readFileSync(path.join(WEB_DIR, "index.html"), "utf8");
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(html);
+      return;
+    }
+
+    if (!checkAuth(req)) {
+      return sendJson(res, 401, { ok: false, error: "Unauthorized" });
+    }
+
+    // 2. MCP Streamable HTTP JSON-RPC 2.0 endpoint
+    if (req.method === "POST" && pathname === "/mcp") {
+      const rpc = await readJsonBody(req);
+      const reply = await handleMcpRpc(rpc, controller);
+      if (reply === null) {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+      return sendJson(res, 200, reply);
+    }
+
+    // 3. Health & ADB status
+    if (req.method === "GET" && pathname === "/api/health") {
+      const adbInfo = await adb.isAdbAvailable();
+      const devices = await controller.listDevices();
+      return sendJson(res, 200, {
+        ok: true,
+        name: "android-remote",
+        version: "0.1.0",
+        adb: adbInfo,
+        deviceCount: devices.length,
+        mcpEndpoint: `http://${HOST}:${PORT}/mcp`,
+      });
+    }
+
+    // 4. Device list
+    if (req.method === "GET" && pathname === "/api/devices") {
+      const devices = await controller.listDevices();
+      return sendJson(res, 200, { ok: true, devices });
+    }
+
+    // 5. Wireless ADB pair & connect
+    if (req.method === "POST" && pathname === "/api/adb/pair") {
+      const { hostPort, code } = await readJsonBody(req);
+      if (!hostPort || !code) return sendJson(res, 400, { ok: false, error: "Missing hostPort or pairing code" });
+      const output = await adb.pairWirelessAdb(hostPort, code);
+      return sendJson(res, 200, { ok: true, output });
+    }
+    if (req.method === "POST" && pathname === "/api/adb/connect") {
+      const { hostPort } = await readJsonBody(req);
+      if (!hostPort) return sendJson(res, 400, { ok: false, error: "Missing hostPort" });
+      const output = await adb.connectWirelessAdb(hostPort);
+      return sendJson(res, 200, { ok: true, output });
+    }
+    if (req.method === "GET" && pathname === "/api/adb/mdns") {
+      const services = await adb.listMdnsServices();
+      return sendJson(res, 200, { ok: true, services });
+    }
+    if (req.method === "POST" && pathname === "/api/adb/qr/start") {
+      const s = createQrPairingSession();
+      return sendJson(res, 200, {
+        ok: true,
+        sessionId: s.id,
+        service: s.service,
+        payload: s.payload,
+        svg: s.svg,
+        status: s.status,
+        message: s.message,
+      });
+    }
+    if (req.method === "GET" && pathname === "/api/adb/qr/status") {
+      const id = url.searchParams.get("id") || "";
+      const s = qrSessions.get(id);
+      if (!s) return sendJson(res, 404, { ok: false, error: "QR session not found" });
+      return sendJson(res, 200, {
+        ok: true,
+        sessionId: s.id,
+        status: s.status,
+        message: s.message,
+        device: s.device,
+      });
+    }
+
+    // 6. Per-device frame, H.264 stream (main / virtual), audio stream, screen power & control endpoints
+    const m = pathname.match(/^\/api\/devices\/([^/]+)\/(frame|h264|audio|virtual|screen|tap|swipe|text|key|apps|launch)$/);
+    if (m) {
+      const deviceId = decodeURIComponent(m[1]);
+      const action = m[2];
+      if (req.method === "POST" && action === "screen") {
+        const body = await readJsonBody(req);
+        if (deviceId === demoState.id) return sendJson(res, 200, { ok: true, output: "DEMO_OK" });
+        const output = await adb.setPhysicalScreenPower(deviceId, Boolean(body.on));
+        return sendJson(res, 200, { ok: true, output });
+      }
+      if (req.method === "GET" && action === "virtual") {
+        const vd = activeVirtualDisplays.get(deviceId) || null;
+        return sendJson(res, 200, { ok: true, active: Boolean(vd), ...(vd || {}) });
+      }
+      if (req.method === "GET" && action === "audio") {
+        if (deviceId === demoState.id) {
+          return sendJson(res, 400, { ok: false, error: "Demo device has no audio stream" });
+        }
+        const okAgent = await adb.ensureAgentDex(deviceId).catch(() => false);
+        if (!okAgent) {
+          return sendJson(res, 500, { ok: false, error: "android-remote-agent.dex not found in ./bin/" });
+        }
+        const bin = adb.resolveAdbBin();
+        res.writeHead(200, {
+          "Content-Type": "application/octet-stream",
+          "Cache-Control": "no-store",
+          "X-Accel-Buffering": "no",
+        });
+        const child = spawn(
+          bin,
+          [
+            "-s", deviceId, "exec-out",
+            "CLASSPATH=/data/local/tmp/android-remote-agent.dex",
+            "app_process", "/", "site.cateacc.androidremote.RemoteDisplay", "audio", "48000",
+          ],
+          { stdio: ["ignore", "pipe", "pipe"] },
+        );
+        child.stdout.pipe(res);
+        const cleanup = () => {
+          if (!child.killed) {
+            try { child.kill("SIGTERM"); } catch {}
+          }
+        };
+        req.on("close", cleanup);
+        res.on("close", cleanup);
+        child.on("exit", () => {
+          if (!res.writableEnded) res.end();
+        });
+        return;
+      }
+      if (req.method === "GET" && action === "h264") {
+        if (deviceId === demoState.id) {
+          return sendJson(res, 400, { ok: false, error: "Demo device does not stream H.264" });
+        }
+        const mode = url.searchParams.get("mode") === "virtual" ? "virtual" : "main";
+        const w = Math.max(240, Math.min(1080, Number(url.searchParams.get("w") || 540)));
+        const h = Math.max(400, Math.min(2400, Number(url.searchParams.get("h") || 1200)));
+        const bitrate = Math.max(500_000, Math.min(12_000_000, Number(url.searchParams.get("bitrate") || 4_000_000)));
+        const bin = adb.resolveAdbBin();
+
+        let adbArgs;
+        if (mode === "virtual") {
+          const okAgent = await adb.ensureAgentDex(deviceId).catch(() => false);
+          if (!okAgent) {
+            return sendJson(res, 500, { ok: false, error: "android-remote-agent.dex not found in ./bin/" });
+          }
+          adbArgs = [
+            "-s", deviceId, "exec-out",
+            "CLASSPATH=/data/local/tmp/android-remote-agent.dex",
+            "app_process", "/", "site.cateacc.androidremote.RemoteDisplay",
+            "display", String(w), String(h), "240", String(bitrate),
+          ];
+        } else {
+          adbArgs = [
+            "-s", deviceId, "exec-out", "screenrecord",
+            "--output-format=h264",
+            "--size", `${w}x${h}`,
+            "--bit-rate", String(bitrate),
+            "--time-limit", "0",
+            "-",
+          ];
+        }
+
+        res.writeHead(200, {
+          "Content-Type": "application/octet-stream",
+          "Cache-Control": "no-store",
+          "X-Accel-Buffering": "no",
+        });
+        const child = spawn(bin, adbArgs, { stdio: ["ignore", "pipe", "pipe"] });
+        if (mode === "virtual") {
+          setTimeout(async () => {
+            const meta = await adb.readVirtualDisplayMeta(deviceId).catch(() => null);
+            if (meta && !child.killed) activeVirtualDisplays.set(deviceId, meta);
+          }, 550);
+        }
+        child.stdout.pipe(res);
+        const cleanup = () => {
+          if (mode === "virtual") activeVirtualDisplays.delete(deviceId);
+          if (!child.killed) {
+            try { child.kill("SIGTERM"); } catch {}
+          }
+        };
+        req.on("close", cleanup);
+        res.on("close", cleanup);
+        child.on("exit", () => {
+          if (mode === "virtual") activeVirtualDisplays.delete(deviceId);
+          if (!res.writableEnded) res.end();
+        });
+        return;
+      }
+      if (req.method === "GET" && action === "frame") {
+        const { buffer, mimeType } = await controller.screenshot(deviceId);
+        res.writeHead(200, { "Content-Type": mimeType, "Cache-Control": "no-store" });
+        res.end(buffer);
+        return;
+      }
+      if (req.method === "GET" && action === "apps") {
+        const forceRefresh = url.searchParams.get("refresh") === "1";
+        const apps = await controller.listApps(deviceId, { forceRefresh });
+        return sendJson(res, 200, { ok: true, apps });
+      }
+      if (req.method === "POST") {
+        const body = await readJsonBody(req);
+        const vd = body.mode === "virtual" ? activeVirtualDisplays.get(deviceId) : null;
+        const displayId = body.displayId ?? (vd ? vd.displayId : null);
+        if (action === "tap") await controller.tap(deviceId, body.x, body.y, displayId);
+        else if (action === "swipe") await controller.swipe(deviceId, body.x1, body.y1, body.x2, body.y2, body.durationMs, displayId);
+        else if (action === "text") await controller.typeText(deviceId, body.text, displayId);
+        else if (action === "key") await controller.pressKey(deviceId, body.key, displayId);
+        else if (action === "launch") await controller.launchApp(deviceId, body.packageName, displayId);
+        return sendJson(res, 200, { ok: true, displayId });
+      }
+    }
+
+    sendJson(res, 404, { ok: false, error: "Not Found" });
+  } catch (err) {
+    sendJson(res, 500, { ok: false, error: err?.message || String(err) });
+  }
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`android-remote Server listening on http://${HOST}:${PORT}`);
+  console.log(`MCP Streamable HTTP endpoint: http://${HOST}:${PORT}/mcp`);
+});
