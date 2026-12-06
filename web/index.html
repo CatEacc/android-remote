@@ -3767,6 +3767,10 @@
             setNav("connect", false);
           }
         }
+        const curActive = activeDevice();
+        if (curActive && $("activeDeviceTitle")) {
+          $("activeDeviceTitle").textContent = curActive.name || curActive.id;
+        }
         box.innerHTML = "";
         reals.forEach((d) => {
           const b = document.createElement("button");
@@ -3776,6 +3780,7 @@
           b.innerHTML = '<span class="rail-dot"></span><span class="rail-dev-name">' + label + '</span>';
           b.onclick = () => {
             state.activeId = d.id;
+            if ($("activeDeviceTitle")) $("activeDeviceTitle").textContent = label;
             userPinnedConnect = false;
             activeNav = "stage";
             setNav("stage", true);
