@@ -1426,6 +1426,10 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
             <span>桌面</span>
           </button>
+          <button class="desk-tool" id="btnDeskPortraitToggle" type="button">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><line x1="11" y1="18" x2="13" y2="18"/></svg>
+            <span id="deskPortraitLabel">竖屏</span>
+          </button>
           <button class="desk-tool" id="btnDeskWinOpen" type="button">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
             <span>窗口</span>
@@ -1584,9 +1588,9 @@
           </h3>
 
           <div>
-            <div class="desk-sec-title">专属屏幕（多屏 / 9:20 手机竖屏虚拟屏）</div>
+            <div class="desk-sec-title">屏幕与竖屏铺满（零驱动 · 不改分辨率）</div>
             <div id="deskScreenList" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
-            <div id="deskScreenHint" style="font-size:11px;color:#94a3b8;margin-top:5px;">运行 scripts/setup-virtual-display.ps1 可添加 9:20 手机竖屏虚拟副屏，竖屏 100% 铺满零黑边</div>
+            <div id="deskScreenHint" style="font-size:11px;color:#94a3b8;margin-top:5px;">点侧边栏「竖屏」可直接按手机真实比例裁剪抓屏，再点「窗口」即可把微信/浏览器 100% 铺满手机竖屏，零黑边、免装驱动！</div>
           </div>
 
           <div>
@@ -3744,6 +3748,36 @@
           try {
             await api("/api/desktop/kick", { method: "POST" });
             $("activeRemoteKickBtn").style.display = "none";
+          } catch {}
+        };
+      }
+
+      // Zero-Driver Portrait Full-Fill Mode (Snug-style, no virtual driver needed)
+      let deskPortraitMode = false;
+      if ($("btnDeskPortraitToggle")) {
+        $("btnDeskPortraitToggle").onclick = async () => {
+          const next = !deskPortraitMode;
+          const sw = Math.min(window.screen.width || 390, window.screen.height || 844);
+          const sh = Math.max(window.screen.width || 390, window.screen.height || 844);
+          const ratio = Math.max(0.40, Math.min(0.68, sw / Math.max(1, sh)));
+          try {
+            const res = await api("/api/desktop/viewport", { method: "POST", body: JSON.stringify({ enabled: next, ratio }) });
+            const vp = res.viewport || {};
+            deskPortraitMode = Boolean(vp.enabled);
+            if ($("deskPortraitLabel")) $("deskPortraitLabel").textContent = deskPortraitMode ? "横屏" : "竖屏";
+            $("btnDeskPortraitToggle").classList.toggle("active", deskPortraitMode);
+            const dev = activeDevice();
+            if (dev && vp.width && vp.height) {
+              dev.width = vp.width;
+              dev.height = vp.height;
+            }
+            setAndroidLandscape(!deskPortraitMode);
+            loadDesktopStream();
+            if (deskPortraitMode) {
+              // Automatically open window picker so user can snap an app full-screen into the portrait viewport
+              $("deskWinBg").classList.add("open");
+              loadDesktopWindows();
+            }
           } catch {}
         };
       }
