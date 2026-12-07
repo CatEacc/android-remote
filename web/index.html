@@ -1224,6 +1224,7 @@
     </div>
 
     <span class="badge warn" id="adbBadge">ADB 检测中...</span>
+    <button type="button" id="activeRemoteKickBtn" style="display:none;margin-top:6px;width:100%;padding:6px 10px;border-radius:999px;border:1px solid rgba(255,59,29,0.45);background:rgba(255,59,29,0.14);color:#ff3b1d;font-size:11.5px;font-weight:700;cursor:pointer;text-align:center;">正在被远控 · 一键断开</button>
 
     <div class="rail-group">
       <div class="rail-label">工作台</div>
@@ -1259,7 +1260,7 @@
     <div class="rail-foot">
       <a class="rail-author" href="https://github.com/CatEacc/android-remote" target="_blank" rel="noopener">
         <span>by 猫e/acc (CatEacc)</span>
-        <span>v1.1</span>
+        <span>v1.2</span>
       </a>
     </div>
   </aside>
@@ -1425,7 +1426,7 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
             <span>桌面</span>
           </button>
-          <button class="desk-tool" data-dkey="WIN_TAB" type="button">
+          <button class="desk-tool" id="btnDeskWinOpen" type="button">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
             <span>窗口</span>
           </button>
@@ -1541,6 +1542,28 @@
         </div>
       </div>
 
+      <!-- Desktop Window Switcher & Quick App Library (Snug-inspired) -->
+      <div class="desk-file-bg" id="deskWinBg">
+        <div class="desk-file-card" style="max-width:520px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <b style="font-size:15px;">电脑窗口切换与快捷启动</b>
+            <div style="display:flex;gap:6px;">
+              <button type="button" id="btnDeskWinRefresh" class="desk-opt" style="padding:5px 10px;">刷新</button>
+              <button type="button" id="btnDeskWinClose" class="desk-opt" style="padding:5px 10px;">关闭</button>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+            <button type="button" class="desk-opt" data-dlaunch="explorer">资源管理器</button>
+            <button type="button" class="desk-opt" data-dlaunch="chrome">Chrome</button>
+            <button type="button" class="desk-opt" data-dlaunch="edge">Edge</button>
+            <button type="button" class="desk-opt" data-dlaunch="cmd">终端 CMD</button>
+            <button type="button" class="desk-opt" data-dlaunch="notepad">记事本</button>
+            <button type="button" class="desk-opt" data-dlaunch="settings">系统设置</button>
+          </div>
+          <div id="deskWinList" class="desk-file-list" style="margin-top:8px;max-height:260px;"></div>
+        </div>
+      </div>
+
       <!-- Professional Operations Drawer -->
       <div class="desk-drawer-bg" id="deskDrawerBg">
         <div class="desk-drawer">
@@ -1574,11 +1597,15 @@
           </div>
 
           <div>
-            <div class="desk-sec-title">画面清晰度（硬件 H.264 60FPS · 免费不限速）</div>
+            <div class="desk-sec-title">画面清晰度（DXGI 硬编 60FPS · 免费不限速）</div>
             <div class="desk-seg">
               <button class="desk-opt" data-dq="1280:2500000:50" type="button">流畅</button>
               <button class="desk-opt active" data-dq="1600:5000000:60" type="button">高清</button>
               <button class="desk-opt" data-dq="1920:10000000:72" type="button">原画</button>
+            </div>
+            <div class="desk-seg-2" style="margin-top:6px;">
+              <button class="desk-opt" id="btnDeskResMobile" type="button">大字适配 720p</button>
+              <button class="desk-opt" id="btnDeskResRestore" type="button">还原原分辨率</button>
             </div>
           </div>
 
@@ -2050,7 +2077,7 @@
       canvas.height = sh;
       img.style.display = "none";
       canvas.style.display = "block";
-      const ctx = canvas.getContext("2d");
+      const ctx = canvas.getContext("2d", { desynchronized: true }) || canvas.getContext("2d");
 
       if (isVirtual) {
         ctx.fillStyle = "#090a0f";
@@ -2314,6 +2341,16 @@
     async function refreshHealthAndDevices() {
       try {
         const health = await api("/api/health");
+        const kickBtn = $("activeRemoteKickBtn");
+        if (kickBtn) {
+          const cnt = Number(health.activeRemoteCount || 0);
+          if (cnt > 0 && isLocalClient) {
+            kickBtn.style.display = "block";
+            kickBtn.textContent = "正在被远控 (" + cnt + ") · 一键断开";
+          } else {
+            kickBtn.style.display = "none";
+          }
+        }
         const adbBadge = $("adbBadge");
         if (health.adb?.ok) {
           adbBadge.textContent = "ADB 就绪";
@@ -2997,7 +3034,7 @@
 
         const abort = new AbortController();
         deskH264Abort = abort;
-        const ctx = canvas.getContext("2d");
+        const ctx = canvas.getContext("2d", { desynchronized: true }) || canvas.getContext("2d");
         let sps = null, pps = null, configured = false, gotKey = false, tsUs = 0;
         let fpsCount = 0, fpsTs = performance.now(), encName = "H.264";
 
@@ -3050,6 +3087,11 @@
             tsUs += 16667;
             gotKey = true;
           } else if (nalType === 1 && gotKey) {
+            if (decoder.decodeQueueSize > 2) {
+              // Drop lagging delta frames and wait for next keyframe (no lag build-up)
+              gotKey = false;
+              return;
+            }
             decoder.decode(new EncodedVideoChunk({ type: "delta", timestamp: tsUs, data: nalWithSc }));
             tsUs += 16667;
           }
@@ -3422,6 +3464,14 @@
         let dDown = null;
         let dLastClickTs = 0;
         let lastHoverTs = 0;
+        let longPressTimer = null;
+        const activePointers = new Map();
+        let lastTwoFingerY = null;
+        let twoFingerScrollAccum = 0;
+
+        const clearLongPress = () => {
+          if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+        };
         const mapDesktopCoord = (ev) => {
           const dev = activeDevice();
           const rect = targetEl.getBoundingClientRect();
@@ -3435,10 +3485,46 @@
         targetEl.addEventListener("pointerdown", (ev) => {
           ev.preventDefault();
           try { targetEl.setPointerCapture(ev.pointerId); } catch {}
+          activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+          if (activePointers.size >= 2) {
+            clearLongPress();
+            dDown = null;
+            const pts = Array.from(activePointers.values());
+            lastTwoFingerY = (pts[0].y + pts[1].y) / 2;
+            twoFingerScrollAccum = 0;
+            return;
+          }
           const pt = mapDesktopCoord(ev);
-          dDown = { ...pt, clientX: ev.clientX, clientY: ev.clientY, startCurX: deskCurX, startCurY: deskCurY, ts: Date.now(), button: ev.button, pointerType: ev.pointerType, moved: false };
+          dDown = { ...pt, clientX: ev.clientX, clientY: ev.clientY, startCurX: deskCurX, startCurY: deskCurY, ts: Date.now(), button: ev.button, pointerType: ev.pointerType, moved: false, longPressed: false };
+          if (ev.pointerType !== "mouse" && !deskTrackpadMode) {
+            clearLongPress();
+            longPressTimer = setTimeout(() => {
+              if (!dDown || dDown.moved) return;
+              dDown.longPressed = true;
+              api("/api/desktop/click", { method: "POST", body: JSON.stringify({ x: dDown.x, y: dDown.y, right: true, dbl: false }) }).catch(() => {});
+            }, 520);
+          }
         });
         targetEl.addEventListener("pointermove", (ev) => {
+          if (activePointers.has(ev.pointerId)) {
+            activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+          }
+          if (activePointers.size >= 2) {
+            ev.preventDefault();
+            const pts = Array.from(activePointers.values());
+            const avgY = (pts[0].y + pts[1].y) / 2;
+            if (lastTwoFingerY !== null) {
+              twoFingerScrollAccum += (avgY - lastTwoFingerY);
+              if (Math.abs(twoFingerScrollAccum) >= 24) {
+                const delta = twoFingerScrollAccum > 0 ? 120 : -120;
+                twoFingerScrollAccum = 0;
+                const pt = mapDesktopCoord(ev);
+                api("/api/desktop/scroll", { method: "POST", body: JSON.stringify({ x: pt.x, y: pt.y, delta }) }).catch(() => {});
+              }
+            }
+            lastTwoFingerY = avgY;
+            return;
+          }
           if (!dDown) {
             if (ev.pointerType === "mouse" && !deskTrackpadMode) {
               const now = Date.now();
@@ -3453,10 +3539,13 @@
             return;
           }
           ev.preventDefault();
-          if (!deskTrackpadMode) return;
           const dx = ev.clientX - dDown.clientX;
           const dy = ev.clientY - dDown.clientY;
-          if (Math.hypot(dx, dy) > 3) dDown.moved = true;
+          if (Math.hypot(dx, dy) > 8) {
+            dDown.moved = true;
+            clearLongPress();
+          }
+          if (!deskTrackpadMode) return;
           const dev = activeDevice();
           const maxW = (dev && dev.width) || 1920;
           const maxH = (dev && dev.height) || 1080;
@@ -3465,8 +3554,12 @@
           sendDesktopMoveCoalesced(deskCurX, deskCurY);
         });
         targetEl.addEventListener("pointerup", (ev) => {
+          clearLongPress();
+          activePointers.delete(ev.pointerId);
+          if (activePointers.size < 2) { lastTwoFingerY = null; twoFingerScrollAccum = 0; }
           if (!dDown) return;
           ev.preventDefault();
+          if (dDown.longPressed) { dDown = null; return; }
           const up = mapDesktopCoord(ev);
           const middle = dDown.button === 1;
           const right = !middle && (deskRightMode || dDown.button === 2);
@@ -3493,7 +3586,12 @@
           }
           dDown = null;
         });
-        targetEl.addEventListener("pointercancel", () => { dDown = null; });
+        targetEl.addEventListener("pointercancel", (ev) => {
+          clearLongPress();
+          activePointers.delete(ev.pointerId);
+          if (activePointers.size < 2) { lastTwoFingerY = null; twoFingerScrollAccum = 0; }
+          dDown = null;
+        });
         targetEl.addEventListener("contextmenu", (ev) => ev.preventDefault());
         targetEl.addEventListener("wheel", (ev) => {
           ev.preventDefault();
@@ -3539,6 +3637,87 @@
         combo.push(mainKey);
         api("/api/desktop/combo", { method: "POST", body: JSON.stringify({ keys: combo }) }).catch(() => {});
       });
+
+      // One-click Kick Active Remote Viewers (Airhand-inspired)
+      if ($("activeRemoteKickBtn")) {
+        $("activeRemoteKickBtn").onclick = async () => {
+          try {
+            await api("/api/desktop/kick", { method: "POST" });
+            $("activeRemoteKickBtn").style.display = "none";
+          } catch {}
+        };
+      }
+
+      // Desktop Window Switcher & Quick App Library (Snug-inspired)
+      async function loadDesktopWindows() {
+        const box = $("deskWinList");
+        if (!box) return;
+        box.innerHTML = '<div style="padding:10px;color:#94a3b8;font-size:12px;">读取电脑窗口中...</div>';
+        try {
+          const res = await api("/api/desktop/windows");
+          const wins = res.windows || [];
+          if (!wins.length) {
+            box.innerHTML = '<div style="padding:10px;color:#94a3b8;font-size:12px;">未检测到可切换的桌面窗口</div>';
+            return;
+          }
+          box.innerHTML = "";
+          wins.forEach((w) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "desk-file-item";
+            btn.style.cssText = "width:100%;text-align:left;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;";
+            btn.innerHTML = '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;font-weight:600;">' + (w.title || "(无标题)") + '</span><span style="font-size:11px;color:#94a3b8;font-family:monospace;flex-shrink:0;">' + (w.proc || "") + '</span>';
+            btn.onclick = async () => {
+              await api("/api/desktop/focus", { method: "POST", body: JSON.stringify({ hwnd: w.hwnd }) }).catch(() => {});
+              $("deskWinBg").classList.remove("open");
+            };
+            box.appendChild(btn);
+          });
+        } catch (e) {
+          box.innerHTML = '<div style="padding:10px;color:#f87171;font-size:12px;">读取失败: ' + (e.message || e) + '</div>';
+        }
+      }
+      if ($("btnDeskWinOpen")) {
+        $("btnDeskWinOpen").onclick = () => {
+          $("deskWinBg").classList.add("open");
+          loadDesktopWindows();
+        };
+      }
+      if ($("btnDeskWinRefresh")) $("btnDeskWinRefresh").onclick = loadDesktopWindows;
+      if ($("btnDeskWinClose")) $("btnDeskWinClose").onclick = () => $("deskWinBg").classList.remove("open");
+      if ($("deskWinBg")) {
+        $("deskWinBg").onclick = (ev) => { if (ev.target === $("deskWinBg")) $("deskWinBg").classList.remove("open"); };
+      }
+      document.querySelectorAll("[data-dlaunch]").forEach((btn) => {
+        btn.onclick = async () => {
+          await api("/api/desktop/launch", { method: "POST", body: JSON.stringify({ app: btn.dataset.dlaunch }) }).catch(() => {});
+          $("deskWinBg").classList.remove("open");
+        };
+      });
+
+      // Mobile Large-Text Resolution Toggle (auto-restores on disconnect)
+      if ($("btnDeskResMobile")) {
+        $("btnDeskResMobile").onclick = async () => {
+          try {
+            const r = await api("/api/desktop/resolution", { method: "POST", body: JSON.stringify({ width: 1280, height: 720 }) });
+            const dev = activeDevice();
+            if (dev && r.width && r.height) { dev.width = r.width; dev.height = r.height; }
+            if ($("deskClipMsg")) $("deskClipMsg").textContent = "已切至清晰大字分辨率 " + r.width + "x" + r.height + "（断开自动还原）";
+            loadDesktopStream();
+          } catch {}
+        };
+      }
+      if ($("btnDeskResRestore")) {
+        $("btnDeskResRestore").onclick = async () => {
+          try {
+            const r = await api("/api/desktop/resolution", { method: "POST", body: JSON.stringify({ width: 0, height: 0 }) });
+            const dev = activeDevice();
+            if (dev && r.width && r.height) { dev.width = r.width; dev.height = r.height; }
+            if ($("deskClipMsg")) $("deskClipMsg").textContent = "已还原原始分辨率 " + r.width + "x" + r.height;
+            loadDesktopStream();
+          } catch {}
+        };
+      }
 
       // Bidirectional Clipboard Sync (Push local -> remote / Pull remote -> local)
       if ($("btnDeskClipPush")) {
