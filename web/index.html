@@ -1542,15 +1542,26 @@
         </div>
       </div>
 
-      <!-- Desktop Window Switcher & Quick App Library (Snug-inspired) -->
+      <!-- Desktop Window Switcher & Quick App Library (Snug-inspired: Auto-Fit + Zoom A-/A+ + Restore) -->
       <div class="desk-file-bg" id="deskWinBg">
         <div class="desk-file-card" style="max-width:520px;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <b style="font-size:15px;">电脑窗口切换与快捷启动</b>
+            <b style="font-size:15px;">电脑窗口铺满与字号调节</b>
             <div style="display:flex;gap:6px;">
+              <button type="button" id="btnDeskWinRestore" class="desk-opt" style="padding:5px 10px;">归位窗口</button>
               <button type="button" id="btnDeskWinRefresh" class="desk-opt" style="padding:5px 10px;">刷新</button>
               <button type="button" id="btnDeskWinClose" class="desk-opt" style="padding:5px 10px;">关闭</button>
             </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center;">
+            <span style="font-size:11.5px;color:#94a3b8;">字号:</span>
+            <button type="button" class="desk-opt" data-dcombo="CTRL,MINUS" style="padding:4px 10px;font-weight:700;">A-</button>
+            <button type="button" class="desk-opt" data-dcombo="CTRL,0" style="padding:4px 10px;">100%</button>
+            <button type="button" class="desk-opt" data-dcombo="CTRL,EQUAL" style="padding:4px 10px;font-weight:700;">A+</button>
+            <label style="margin-left:auto;display:flex;align-items:center;gap:5px;font-size:12px;color:#cbd5e1;cursor:pointer;">
+              <input type="checkbox" id="chkDeskWinFit" checked style="width:auto;" />
+              <span>选中时自动迁入铺满</span>
+            </label>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
             <button type="button" class="desk-opt" data-dlaunch="explorer">资源管理器</button>
@@ -1560,7 +1571,7 @@
             <button type="button" class="desk-opt" data-dlaunch="notepad">记事本</button>
             <button type="button" class="desk-opt" data-dlaunch="settings">系统设置</button>
           </div>
-          <div id="deskWinList" class="desk-file-list" style="margin-top:8px;max-height:260px;"></div>
+          <div id="deskWinList" class="desk-file-list" style="margin-top:8px;max-height:240px;"></div>
         </div>
       </div>
 
@@ -1573,7 +1584,13 @@
           </h3>
 
           <div>
-            <div class="desk-sec-title">操控模式</div>
+            <div class="desk-sec-title">专属屏幕（多屏 / 9:20 手机竖屏虚拟屏）</div>
+            <div id="deskScreenList" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+            <div id="deskScreenHint" style="font-size:11px;color:#94a3b8;margin-top:5px;">运行 scripts/setup-virtual-display.ps1 可添加 9:20 手机竖屏虚拟副屏，竖屏 100% 铺满零黑边</div>
+          </div>
+
+          <div>
+            <div class="desk-sec-title">操控模式（触摸模式支持单指惯性滚动 + 长按右键/拖选）</div>
             <div class="desk-seg-2">
               <button id="btnDeskModeTouch" class="desk-opt active" type="button">屏幕触控</button>
               <button id="btnDeskModeTrackpad" class="desk-opt" type="button">鼠标指针</button>
@@ -3161,8 +3178,10 @@
         const phones = (state.devices || []).filter((d) => !d.mock && !d.isDesktop);
         const swBtn = $("btnDeskSwitchPhone");
         if (swBtn) swBtn.style.display = phones.length ? "" : "none";
-        setAndroidLandscape(true);
-        if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches && localStorage.getItem("ar_auto_res_v1") === "1") {
+        const isPortraitScreen = dev && Number(dev.height) > Number(dev.width);
+        setAndroidLandscape(!isPortraitScreen);
+        loadDesktopScreens();
+        if (!isPortraitScreen && window.matchMedia && window.matchMedia("(pointer: coarse)").matches && localStorage.getItem("ar_auto_res_v1") === "1") {
           const preset = localStorage.getItem("ar_auto_res_preset_v1") || "1280x720";
           const [rw, rh] = preset.split("x").map(Number);
           if (rw && rh) {
@@ -3484,12 +3503,16 @@
         let dLastClickTs = 0;
         let lastHoverTs = 0;
         let longPressTimer = null;
+        let inertiaTimer = null;
         const activePointers = new Map();
         let lastTwoFingerY = null;
         let twoFingerScrollAccum = 0;
 
         const clearLongPress = () => {
           if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+        };
+        const stopInertia = () => {
+          if (inertiaTimer) { clearInterval(inertiaTimer); inertiaTimer = null; }
         };
         const mapDesktopCoord = (ev) => {
           const dev = activeDevice();
@@ -3503,6 +3526,7 @@
         };
         targetEl.addEventListener("pointerdown", (ev) => {
           ev.preventDefault();
+          stopInertia();
           try { targetEl.setPointerCapture(ev.pointerId); } catch {}
           activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
           if (activePointers.size >= 2) {
@@ -3514,14 +3538,21 @@
             return;
           }
           const pt = mapDesktopCoord(ev);
-          dDown = { ...pt, clientX: ev.clientX, clientY: ev.clientY, startCurX: deskCurX, startCurY: deskCurY, ts: Date.now(), button: ev.button, pointerType: ev.pointerType, moved: false, longPressed: false };
+          dDown = {
+            ...pt,
+            clientX: ev.clientX, clientY: ev.clientY,
+            lastY: ev.clientY, lastMoveTs: Date.now(), velY: 0, scrollAccum: 0,
+            startCurX: deskCurX, startCurY: deskCurY, ts: Date.now(),
+            button: ev.button, pointerType: ev.pointerType,
+            moved: false, longPressed: false, longDrag: false,
+          };
           if (ev.pointerType !== "mouse" && !deskTrackpadMode) {
             clearLongPress();
             longPressTimer = setTimeout(() => {
               if (!dDown || dDown.moved) return;
               dDown.longPressed = true;
-              api("/api/desktop/click", { method: "POST", body: JSON.stringify({ x: dDown.x, y: dDown.y, right: true, dbl: false }) }).catch(() => {});
-            }, 520);
+              try { if (navigator.vibrate) navigator.vibrate(18); } catch {}
+            }, 430);
           }
         });
         targetEl.addEventListener("pointermove", (ev) => {
@@ -3562,7 +3593,28 @@
           const dy = ev.clientY - dDown.clientY;
           if (Math.hypot(dx, dy) > 8) {
             dDown.moved = true;
-            clearLongPress();
+            if (dDown.longPressed) {
+              dDown.longDrag = true;
+            } else {
+              clearLongPress();
+            }
+          }
+          // Snug-style native touch mode: single-finger swipe = smooth inertial scroll!
+          if (dDown.pointerType !== "mouse" && !deskTrackpadMode && !dDown.longPressed && dDown.moved) {
+            const stepY = ev.clientY - dDown.lastY;
+            const now = Date.now();
+            const dt = Math.max(8, now - dDown.lastMoveTs);
+            dDown.velY = stepY / dt;
+            dDown.lastY = ev.clientY;
+            dDown.lastMoveTs = now;
+            dDown.scrollAccum += stepY;
+            if (Math.abs(dDown.scrollAccum) >= 18) {
+              const delta = dDown.scrollAccum > 0 ? 120 : -120;
+              dDown.scrollAccum = 0;
+              const pt = mapDesktopCoord(ev);
+              api("/api/desktop/scroll", { method: "POST", body: JSON.stringify({ x: pt.x, y: pt.y, delta }) }).catch(() => {});
+            }
+            return;
           }
           if (!deskTrackpadMode) return;
           const dev = activeDevice();
@@ -3578,10 +3630,38 @@
           if (activePointers.size < 2) { lastTwoFingerY = null; twoFingerScrollAccum = 0; }
           if (!dDown) return;
           ev.preventDefault();
-          if (dDown.longPressed) { dDown = null; return; }
           const up = mapDesktopCoord(ev);
           const middle = dDown.button === 1;
           const right = !middle && (deskRightMode || dDown.button === 2);
+
+          // Native touch mode behaviors (Snug-style)
+          if (dDown.pointerType !== "mouse" && !deskTrackpadMode) {
+            if (dDown.longPressed && dDown.longDrag) {
+              api("/api/desktop/drag", { method: "POST", body: JSON.stringify({ x1: dDown.x, y1: dDown.y, x2: up.x, y2: up.y }) });
+            } else if (dDown.longPressed) {
+              api("/api/desktop/click", { method: "POST", body: JSON.stringify({ x: dDown.x, y: dDown.y, right: true, dbl: false }) });
+            } else if (dDown.moved) {
+              // Apply gentle inertial scroll decay after finger release
+              let v = dDown.velY;
+              if (Math.abs(v) > 0.35) {
+                let ticks = Math.min(6, Math.round(Math.abs(v) * 3));
+                const dir = v > 0 ? 120 : -120;
+                const sx = up.x, sy = up.y;
+                inertiaTimer = setInterval(() => {
+                  if (ticks-- <= 0) { stopInertia(); return; }
+                  api("/api/desktop/scroll", { method: "POST", body: JSON.stringify({ x: sx, y: sy, delta: dir }) }).catch(() => {});
+                }, 48);
+              }
+            } else {
+              const now = Date.now();
+              const dbl = !right && (now - dLastClickTs < 340);
+              dLastClickTs = dbl ? 0 : now;
+              api("/api/desktop/click", { method: "POST", body: JSON.stringify({ x: up.x, y: up.y, right, dbl }) });
+            }
+            dDown = null;
+            return;
+          }
+
           if (deskTrackpadMode) {
             if (!dDown.moved) {
               const now = Date.now();
@@ -3607,6 +3687,7 @@
         });
         targetEl.addEventListener("pointercancel", (ev) => {
           clearLongPress();
+          stopInertia();
           activePointers.delete(ev.pointerId);
           if (activePointers.size < 2) { lastTwoFingerY = null; twoFingerScrollAccum = 0; }
           dDown = null;
@@ -3667,7 +3748,45 @@
         };
       }
 
-      // Desktop Window Switcher & Quick App Library (Snug-inspired)
+      // Multi-Monitor & Portrait Virtual Display Switcher (Snug-style)
+      let activeDeskScreenIdx = 0;
+      async function loadDesktopScreens() {
+        const box = $("deskScreenList");
+        if (!box) return;
+        try {
+          const res = await api("/api/desktop/screens");
+          const screens = res.screens || [];
+          if (!screens.length) return;
+          box.innerHTML = "";
+          screens.forEach((s) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "desk-opt" + (s.index === activeDeskScreenIdx ? " active" : "");
+            const tag = s.portrait ? "竖屏" : (s.primary ? "主屏" : "副屏");
+            b.textContent = `#${s.index + 1} ${tag} ${s.width}x${s.height}`;
+            b.onclick = async () => {
+              try {
+                const r = await api("/api/desktop/screen", { method: "POST", body: JSON.stringify({ index: s.index }) });
+                activeDeskScreenIdx = s.index;
+                const dev = activeDevice();
+                if (dev && r.screen) {
+                  dev.width = r.screen.width;
+                  dev.height = r.screen.height;
+                  setAndroidLandscape(!r.screen.portrait);
+                }
+                loadDesktopScreens();
+                loadDesktopStream();
+              } catch {}
+            };
+            box.appendChild(b);
+          });
+          if ($("deskScreenHint")) {
+            $("deskScreenHint").style.display = screens.length > 1 ? "none" : "block";
+          }
+        } catch {}
+      }
+
+      // Desktop Window Switcher & Quick App Library (Snug-inspired: Auto-Fit + Restore)
       async function loadDesktopWindows() {
         const box = $("deskWinList");
         if (!box) return;
@@ -3687,7 +3806,8 @@
             btn.style.cssText = "width:100%;text-align:left;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;";
             btn.innerHTML = '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;font-weight:600;">' + (w.title || "(无标题)") + '</span><span style="font-size:11px;color:#94a3b8;font-family:monospace;flex-shrink:0;">' + (w.proc || "") + '</span>';
             btn.onclick = async () => {
-              await api("/api/desktop/focus", { method: "POST", body: JSON.stringify({ hwnd: w.hwnd }) }).catch(() => {});
+              const fit = Boolean($("chkDeskWinFit") && $("chkDeskWinFit").checked);
+              await api("/api/desktop/focus", { method: "POST", body: JSON.stringify({ hwnd: w.hwnd, fit }) }).catch(() => {});
               $("deskWinBg").classList.remove("open");
             };
             box.appendChild(btn);
@@ -3695,6 +3815,12 @@
         } catch (e) {
           box.innerHTML = '<div style="padding:10px;color:#f87171;font-size:12px;">读取失败: ' + (e.message || e) + '</div>';
         }
+      }
+      if ($("btnDeskWinRestore")) {
+        $("btnDeskWinRestore").onclick = async () => {
+          await api("/api/desktop/restore-windows", { method: "POST" }).catch(() => {});
+          $("deskWinBg").classList.remove("open");
+        };
       }
       if ($("btnDeskWinOpen")) {
         $("btnDeskWinOpen").onclick = () => {
