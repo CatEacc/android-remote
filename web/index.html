@@ -961,32 +961,6 @@
       overflow: hidden;
     }
     .desktop-stage.open { display: flex; }
-    .desktop-stage.portrait-mode { flex-direction: column; }
-    .desktop-stage.portrait-mode .desktop-viewport { width: 100%; height: auto; min-height: 0; }
-    .desktop-stage.portrait-mode #desktopImg,
-    .desktop-stage.portrait-mode #desktopCanvas { width: 100%; height: 100%; object-fit: contain; }
-    .desktop-stage.portrait-mode .desk-side {
-      width: 100%;
-      height: 54px;
-      flex-direction: row;
-      border-left: none;
-      border-top: 1px solid rgba(255,255,255,0.1);
-      padding: 4px 8px;
-      gap: 4px;
-    }
-    .desktop-stage.portrait-mode .desk-side-group {
-      flex-direction: row;
-      justify-content: space-around;
-      gap: 4px;
-      flex: 1;
-    }
-    .desktop-stage.portrait-mode .desk-tool {
-      width: auto;
-      min-width: 44px;
-      height: 44px;
-      padding: 4px 6px;
-      font-size: 10px;
-    }
     .desktop-viewport {
       flex: 1;
       height: 100%;
@@ -1249,7 +1223,7 @@
       <button class="theme-pill" id="btnThemeToggle" type="button">夜间墨曜</button>
     </div>
 
-    <span class="badge warn" id="adbBadge">ADB 检测中...</span>
+    <span class="badge warn" id="adbBadge" style="flex-shrink:0;line-height:1.45;">ADB 检测中...</span>
     <button type="button" id="activeRemoteKickBtn" style="display:none;margin-top:6px;width:100%;padding:6px 10px;border-radius:999px;border:1px solid rgba(255,59,29,0.45);background:rgba(255,59,29,0.14);color:#ff3b1d;font-size:11.5px;font-weight:700;cursor:pointer;text-align:center;">正在被远控 · 一键断开</button>
 
     <div class="rail-group">
@@ -1452,10 +1426,6 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
             <span>桌面</span>
           </button>
-          <button class="desk-tool" id="btnDeskPortraitToggle" type="button">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><line x1="11" y1="18" x2="13" y2="18"/></svg>
-            <span id="deskPortraitLabel">竖屏</span>
-          </button>
           <button class="desk-tool" id="btnDeskWinOpen" type="button">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
             <span>窗口</span>
@@ -1572,26 +1542,21 @@
         </div>
       </div>
 
-      <!-- Desktop Window Switcher & Quick App Library (Snug-inspired: Auto-Fit + Zoom A-/A+ + Restore) -->
+      <!-- Desktop Window Switcher & Quick App Library (clean foreground switch + zoom A-/A+) -->
       <div class="desk-file-bg" id="deskWinBg">
         <div class="desk-file-card" style="max-width:520px;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <b style="font-size:15px;">电脑窗口铺满与字号调节</b>
+            <b style="font-size:15px;">电脑窗口切换与快捷启动</b>
             <div style="display:flex;gap:6px;">
-              <button type="button" id="btnDeskWinRestore" class="desk-opt" style="padding:5px 10px;">归位窗口</button>
               <button type="button" id="btnDeskWinRefresh" class="desk-opt" style="padding:5px 10px;">刷新</button>
               <button type="button" id="btnDeskWinClose" class="desk-opt" style="padding:5px 10px;">关闭</button>
             </div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center;">
-            <span style="font-size:11.5px;color:#94a3b8;">字号:</span>
+            <span style="font-size:11.5px;color:#94a3b8;">页面字号:</span>
             <button type="button" class="desk-opt" data-dcombo="CTRL,MINUS" style="padding:4px 10px;font-weight:700;">A-</button>
             <button type="button" class="desk-opt" data-dcombo="CTRL,0" style="padding:4px 10px;">100%</button>
             <button type="button" class="desk-opt" data-dcombo="CTRL,EQUAL" style="padding:4px 10px;font-weight:700;">A+</button>
-            <label style="margin-left:auto;display:flex;align-items:center;gap:5px;font-size:12px;color:#cbd5e1;cursor:pointer;">
-              <input type="checkbox" id="chkDeskWinFit" checked style="width:auto;" />
-              <span>选中时自动迁入铺满</span>
-            </label>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
             <button type="button" class="desk-opt" data-dlaunch="explorer">资源管理器</button>
@@ -1612,12 +1577,6 @@
             <span id="desktopTitle">Windows 电脑桌面</span>
             <button type="button" id="btnDeskDrawerClose" class="desk-opt" style="padding:4px 10px;">关闭</button>
           </h3>
-
-          <div>
-            <div class="desk-sec-title">屏幕与竖屏铺满（零驱动 · 不改分辨率）</div>
-            <div id="deskScreenList" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
-            <div id="deskScreenHint" style="font-size:11px;color:#94a3b8;margin-top:5px;">点侧边栏「竖屏」可直接按手机真实比例裁剪抓屏，再点「窗口」即可把微信/浏览器 100% 铺满手机竖屏，零黑边、免装驱动！</div>
-          </div>
 
           <div>
             <div class="desk-sec-title">操控模式（触摸模式支持单指惯性滚动 + 长按右键/拖选）</div>
@@ -1650,16 +1609,6 @@
               <button class="desk-opt active" data-dq="1600:5000000:60" type="button">高清</button>
               <button class="desk-opt" data-dq="1920:10000000:72" type="button">原画</button>
             </div>
-            <div class="desk-seg-2" style="margin-top:6px;">
-              <button class="desk-opt" data-dres="1280x720" type="button">大字 720p</button>
-              <button class="desk-opt" data-dres="1366x768" type="button">标准 768p</button>
-              <button class="desk-opt" data-dres="1600x900" type="button">细腻 900p</button>
-              <button class="desk-opt" id="btnDeskResRestore" type="button">还原原分辨率</button>
-            </div>
-            <label class="desk-toggle-row" style="margin-top:6px;cursor:pointer;">
-              <span>手机连入自动切大字（断开还原）</span>
-              <input type="checkbox" id="chkDeskAutoRes" style="width:auto;" />
-            </label>
           </div>
 
           <div>
@@ -3208,22 +3157,7 @@
         const phones = (state.devices || []).filter((d) => !d.mock && !d.isDesktop);
         const swBtn = $("btnDeskSwitchPhone");
         if (swBtn) swBtn.style.display = phones.length ? "" : "none";
-        const isPortraitScreen = dev && Number(dev.height) > Number(dev.width);
-        setAndroidLandscape(!isPortraitScreen);
-        loadDesktopScreens();
-        if (!isPortraitScreen && window.matchMedia && window.matchMedia("(pointer: coarse)").matches && localStorage.getItem("ar_auto_res_v1") === "1") {
-          const preset = localStorage.getItem("ar_auto_res_preset_v1") || "1280x720";
-          const [rw, rh] = preset.split("x").map(Number);
-          if (rw && rh) {
-            api("/api/desktop/resolution", { method: "POST", body: JSON.stringify({ width: rw, height: rh }) })
-              .then((r) => {
-                if (dev && r.width && r.height) { dev.width = r.width; dev.height = r.height; }
-                loadDesktopStream();
-              })
-              .catch(() => loadDesktopStream());
-            return;
-          }
-        }
+        setAndroidLandscape(true);
         loadDesktopStream();
       }
 
@@ -3778,76 +3712,7 @@
         };
       }
 
-      // Zero-Driver Portrait Full-Fill Mode (Snug-style, no virtual driver needed)
-      let deskPortraitMode = false;
-      if ($("btnDeskPortraitToggle")) {
-        $("btnDeskPortraitToggle").onclick = async () => {
-          const next = !deskPortraitMode;
-          const sw = Math.min(window.screen.width || 390, window.screen.height || 844);
-          const sh = Math.max(window.screen.width || 390, window.screen.height || 844);
-          const ratio = Math.max(0.40, Math.min(0.68, sw / Math.max(1, sh)));
-          try {
-            const res = await api("/api/desktop/viewport", { method: "POST", body: JSON.stringify({ enabled: next, ratio }) });
-            const vp = res.viewport || {};
-            deskPortraitMode = Boolean(vp.enabled);
-            if ($("deskPortraitLabel")) $("deskPortraitLabel").textContent = deskPortraitMode ? "横屏" : "竖屏";
-            $("btnDeskPortraitToggle").classList.toggle("active", deskPortraitMode);
-            $("desktopStage").classList.toggle("portrait-mode", deskPortraitMode);
-            const dev = activeDevice();
-            if (dev && vp.width && vp.height) {
-              dev.width = vp.width;
-              dev.height = vp.height;
-            }
-            setAndroidLandscape(!deskPortraitMode);
-            loadDesktopStream();
-            if (deskPortraitMode) {
-              // Automatically open window picker so user can snap an app full-screen into the portrait viewport
-              $("deskWinBg").classList.add("open");
-              loadDesktopWindows();
-            }
-          } catch {}
-        };
-      }
-
-      // Multi-Monitor & Portrait Virtual Display Switcher (Snug-style)
-      let activeDeskScreenIdx = 0;
-      async function loadDesktopScreens() {
-        const box = $("deskScreenList");
-        if (!box) return;
-        try {
-          const res = await api("/api/desktop/screens");
-          const screens = res.screens || [];
-          if (!screens.length) return;
-          box.innerHTML = "";
-          screens.forEach((s) => {
-            const b = document.createElement("button");
-            b.type = "button";
-            b.className = "desk-opt" + (s.index === activeDeskScreenIdx ? " active" : "");
-            const tag = s.portrait ? "竖屏" : (s.primary ? "主屏" : "副屏");
-            b.textContent = `#${s.index + 1} ${tag} ${s.width}x${s.height}`;
-            b.onclick = async () => {
-              try {
-                const r = await api("/api/desktop/screen", { method: "POST", body: JSON.stringify({ index: s.index }) });
-                activeDeskScreenIdx = s.index;
-                const dev = activeDevice();
-                if (dev && r.screen) {
-                  dev.width = r.screen.width;
-                  dev.height = r.screen.height;
-                  setAndroidLandscape(!r.screen.portrait);
-                }
-                loadDesktopScreens();
-                loadDesktopStream();
-              } catch {}
-            };
-            box.appendChild(b);
-          });
-          if ($("deskScreenHint")) {
-            $("deskScreenHint").style.display = screens.length > 1 ? "none" : "block";
-          }
-        } catch {}
-      }
-
-      // Desktop Window Switcher & Quick App Library (Snug-inspired: Auto-Fit + Restore)
+      // Desktop Window Switcher (clean foreground focus without altering window size)
       async function loadDesktopWindows() {
         const box = $("deskWinList");
         if (!box) return;
@@ -3867,18 +3732,7 @@
             btn.style.cssText = "width:100%;text-align:left;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;";
             btn.innerHTML = '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;font-weight:600;">' + (w.title || "(无标题)") + '</span><span style="font-size:11px;color:#94a3b8;font-family:monospace;flex-shrink:0;">' + (w.proc || "") + '</span>';
             btn.onclick = async () => {
-              const fit = Boolean($("chkDeskWinFit") && $("chkDeskWinFit").checked);
-              try {
-                const r = await api("/api/desktop/focus", { method: "POST", body: JSON.stringify({ hwnd: w.hwnd, fit }) });
-                if (r && r.viewport && r.viewport.changed) {
-                  const dev = activeDevice();
-                  if (dev && r.viewport.width && r.viewport.height) {
-                    dev.width = r.viewport.width;
-                    dev.height = r.viewport.height;
-                  }
-                  loadDesktopStream();
-                }
-              } catch {}
+              await api("/api/desktop/focus", { method: "POST", body: JSON.stringify({ hwnd: w.hwnd, fit: false }) }).catch(() => {});
               $("deskWinBg").classList.remove("open");
             };
             box.appendChild(btn);
@@ -3886,12 +3740,6 @@
         } catch (e) {
           box.innerHTML = '<div style="padding:10px;color:#f87171;font-size:12px;">读取失败: ' + (e.message || e) + '</div>';
         }
-      }
-      if ($("btnDeskWinRestore")) {
-        $("btnDeskWinRestore").onclick = async () => {
-          await api("/api/desktop/restore-windows", { method: "POST" }).catch(() => {});
-          $("deskWinBg").classList.remove("open");
-        };
       }
       if ($("btnDeskWinOpen")) {
         $("btnDeskWinOpen").onclick = () => {
