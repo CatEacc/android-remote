@@ -1604,9 +1604,15 @@
               <button class="desk-opt" data-dq="1920:10000000:72" type="button">原画</button>
             </div>
             <div class="desk-seg-2" style="margin-top:6px;">
-              <button class="desk-opt" id="btnDeskResMobile" type="button">大字适配 720p</button>
+              <button class="desk-opt" data-dres="1280x720" type="button">大字 720p</button>
+              <button class="desk-opt" data-dres="1366x768" type="button">标准 768p</button>
+              <button class="desk-opt" data-dres="1600x900" type="button">细腻 900p</button>
               <button class="desk-opt" id="btnDeskResRestore" type="button">还原原分辨率</button>
             </div>
+            <label class="desk-toggle-row" style="margin-top:6px;cursor:pointer;">
+              <span>手机连入自动切大字（断开还原）</span>
+              <input type="checkbox" id="chkDeskAutoRes" style="width:auto;" />
+            </label>
           </div>
 
           <div>
@@ -3156,6 +3162,19 @@
         const swBtn = $("btnDeskSwitchPhone");
         if (swBtn) swBtn.style.display = phones.length ? "" : "none";
         setAndroidLandscape(true);
+        if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches && localStorage.getItem("ar_auto_res_v1") === "1") {
+          const preset = localStorage.getItem("ar_auto_res_preset_v1") || "1280x720";
+          const [rw, rh] = preset.split("x").map(Number);
+          if (rw && rh) {
+            api("/api/desktop/resolution", { method: "POST", body: JSON.stringify({ width: rw, height: rh }) })
+              .then((r) => {
+                if (dev && r.width && r.height) { dev.width = r.width; dev.height = r.height; }
+                loadDesktopStream();
+              })
+              .catch(() => loadDesktopStream());
+            return;
+          }
+        }
         loadDesktopStream();
       }
 
@@ -3695,27 +3714,38 @@
         };
       });
 
-      // Mobile Large-Text Resolution Toggle (auto-restores on disconnect)
-      if ($("btnDeskResMobile")) {
-        $("btnDeskResMobile").onclick = async () => {
-          try {
-            const r = await api("/api/desktop/resolution", { method: "POST", body: JSON.stringify({ width: 1280, height: 720 }) });
-            const dev = activeDevice();
-            if (dev && r.width && r.height) { dev.width = r.width; dev.height = r.height; }
-            if ($("deskClipMsg")) $("deskClipMsg").textContent = "已切至清晰大字分辨率 " + r.width + "x" + r.height + "（断开自动还原）";
-            loadDesktopStream();
-          } catch {}
+      // Mobile Large-Text Resolution Multi-Preset & Auto-Adapt Toggle (auto-restores on disconnect)
+      async function applyDesktopRes(w, h) {
+        try {
+          const r = await api("/api/desktop/resolution", { method: "POST", body: JSON.stringify({ width: w, height: h }) });
+          const dev = activeDevice();
+          if (dev && r.width && r.height) { dev.width = r.width; dev.height = r.height; }
+          if (w > 0 && h > 0) {
+            try { localStorage.setItem("ar_auto_res_preset_v1", w + "x" + h); } catch {}
+            if ($("deskClipMsg")) $("deskClipMsg").textContent = "已切至 " + r.width + "x" + r.height + "（断开自动还原）";
+          } else {
+            if ($("deskClipMsg")) $("deskClipMsg").textContent = "已还原原始分辨率 " + r.width + "x" + r.height;
+          }
+          loadDesktopStream();
+        } catch {}
+      }
+      document.querySelectorAll("[data-dres]").forEach((btn) => {
+        btn.onclick = () => {
+          const [w, h] = btn.dataset.dres.split("x").map(Number);
+          document.querySelectorAll("[data-dres]").forEach((b) => b.classList.toggle("active", b === btn));
+          applyDesktopRes(w, h);
+        };
+      });
+      if ($("btnDeskResRestore")) {
+        $("btnDeskResRestore").onclick = () => {
+          document.querySelectorAll("[data-dres]").forEach((b) => b.classList.remove("active"));
+          applyDesktopRes(0, 0);
         };
       }
-      if ($("btnDeskResRestore")) {
-        $("btnDeskResRestore").onclick = async () => {
-          try {
-            const r = await api("/api/desktop/resolution", { method: "POST", body: JSON.stringify({ width: 0, height: 0 }) });
-            const dev = activeDevice();
-            if (dev && r.width && r.height) { dev.width = r.width; dev.height = r.height; }
-            if ($("deskClipMsg")) $("deskClipMsg").textContent = "已还原原始分辨率 " + r.width + "x" + r.height;
-            loadDesktopStream();
-          } catch {}
+      if ($("chkDeskAutoRes")) {
+        try { $("chkDeskAutoRes").checked = localStorage.getItem("ar_auto_res_v1") === "1"; } catch {}
+        $("chkDeskAutoRes").onchange = () => {
+          try { localStorage.setItem("ar_auto_res_v1", $("chkDeskAutoRes").checked ? "1" : "0"); } catch {}
         };
       }
 
