@@ -939,8 +939,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "POST" && pathname === "/api/desktop/focus") {
       const { hwnd, fit } = await readJsonBody(req);
-      await desktop.desktopFocusWindow(hwnd, { fit: Boolean(fit) });
-      return sendJson(res, 200, { ok: true });
+      const viewport = await desktop.desktopFocusWindow(hwnd, { fit: Boolean(fit) });
+      return sendJson(res, 200, { ok: true, viewport });
     }
     if (req.method === "POST" && pathname === "/api/desktop/restore-windows") {
       const restored = await desktop.desktopRestoreWindows();

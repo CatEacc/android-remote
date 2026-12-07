@@ -364,7 +364,7 @@ public static class WinDeskHelper {
         return "[" + string.Join(",", list.ToArray()) + "]";
     }
 
-    public static void FocusWindow(long hwndVal, bool fitToScreen) {
+    public static string FocusWindow(long hwndVal, bool fitToScreen) {
         IntPtr h = new IntPtr(hwndVal);
         try { AllowSetForegroundWindow(-1); } catch {}
         if (IsIconic(h)) ShowWindow(h, 9); else ShowWindow(h, 5);
@@ -375,8 +375,30 @@ public static class WinDeskHelper {
             }
             ShowWindow(h, 1); // SW_SHOWNORMAL so MoveWindow can cross monitors & resize freely
             MoveWindow(h, EffX(), EffY(), EffW(), EffH(), true);
+            // Snug-style min-width adaptation: if the app enforces a larger minimum width (e.g. WeChat ~800px), expand portrait viewport to fit the full window without clipping
+            if (vpEnabled) {
+                RECT actual;
+                if (GetWindowRect(h, out actual)) {
+                    int aw = Math.Max(vpW, Math.Min(screenW, ((actual.Right - actual.Left) / 2) * 2));
+                    int ah = Math.Max(vpH, Math.Min(screenH, ((actual.Bottom - actual.Top) / 2) * 2));
+                    if (aw > vpW || ah > vpH) {
+                        vpX = screenX + Math.Max(0, Math.Min(screenW - aw, actual.Left - screenX));
+                        vpY = screenY + Math.Max(0, Math.Min(screenH - ah, actual.Top - screenY));
+                        vpW = aw;
+                        vpH = ah;
+                        MoveWindow(h, vpX, vpY, vpW, vpH, true);
+                        try {
+                            if (rawG != null) rawG.Dispose();
+                            if (rawBmp != null) rawBmp.Dispose();
+                            rawBmp = new Bitmap(vpW, vpH, PixelFormat.Format32bppArgb);
+                            rawG = Graphics.FromImage(rawBmp);
+                        } catch {}
+                    }
+                }
+            }
         }
         SetForegroundWindow(h);
+        return (vpEnabled ? "1 " : "0 ") + EffW() + "x" + EffH() + "@" + EffX() + "," + EffY();
     }
 
     public static int RestoreWindows() {
@@ -509,8 +531,8 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
             [Console]::Out.Flush()
         } elseif ($cmd -eq "FOCUS") {
             $fit = ($parts.Length -gt 2 -and $parts[2] -eq "1")
-            [WinDeskHelper]::FocusWindow([long]$parts[1], $fit)
-            [Console]::Out.WriteLine("OK")
+            $vpInfo = [WinDeskHelper]::FocusWindow([long]$parts[1], $fit)
+            [Console]::Out.WriteLine("VP " + $vpInfo)
             [Console]::Out.Flush()
         } elseif ($cmd -eq "RESTOREWINS") {
             $n = [WinDeskHelper]::RestoreWindows()
@@ -736,8 +758,20 @@ export async function desktopListWindows() {
 }
 
 export async function desktopFocusWindow(hwnd, { fit = false } = {}) {
-  if (!/^-?\d+$/.test(String(hwnd || ""))) return;
-  await sendCommand(`FOCUS ${String(hwnd)} ${fit ? 1 : 0}`);
+  if (!/^-?\d+$/.test(String(hwnd || ""))) return null;
+  const resp = await sendCommand(`FOCUS ${String(hwnd)} ${fit ? 1 : 0}`);
+  const m = String(resp || "").match(/VP\s+(\d)\s+(\d+)x(\d+)@(-?\d+),(-?\d+)/);
+  if (m && m[1] === "1") {
+    const newW = Number(m[2]) || vpWidth;
+    const newH = Number(m[3]) || vpHeight;
+    const newX = Number(m[4]) || vpX;
+    const newY = Number(m[5]) || vpY;
+    const changed = (newW !== vpWidth || newH !== vpHeight || newX !== vpX || newY !== vpY);
+    vpEnabled = true;
+    vpWidth = newW; vpHeight = newH; vpX = newX; vpY = newY;
+    return { enabled: true, width: vpWidth, height: vpHeight, x: vpX, y: vpY, changed };
+  }
+  return { enabled: vpEnabled, width: vpEnabled ? vpWidth : screenWidth, height: vpEnabled ? vpHeight : screenHeight, changed: false };
 }
 
 export async function desktopRestoreWindows() {
