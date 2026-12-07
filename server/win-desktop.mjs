@@ -375,6 +375,7 @@ public static class WinDeskHelper {
             }
             ShowWindow(h, 1); // SW_SHOWNORMAL so MoveWindow can cross monitors & resize freely
             MoveWindow(h, EffX(), EffY(), EffW(), EffH(), true);
+            Thread.Sleep(80); // Wait for Qt/Electron apps (e.g. WeChat) to enforce their minimum window width
             // Snug-style min-width adaptation: if the app enforces a larger minimum width (e.g. WeChat ~800px), expand portrait viewport to fit the full window without clipping
             if (vpEnabled) {
                 RECT actual;
