@@ -17,6 +17,9 @@ import { handleMcpRpc } from "./mcp.mjs";
 import { renderQrSvg } from "./qr.mjs";
 import * as desktop from "./desktop.mjs";
 
+const activeDesktopStreams = new Set();
+let resolutionModified = false;
+
 function parseCliArg(flag) {
   const idx = process.argv.indexOf(flag);
   return idx >= 0 && process.argv[idx + 1] ? process.argv[idx + 1] : "";
@@ -657,7 +660,8 @@ const server = http.createServer(async (req, res) => {
         hostname: os.hostname(),
         platform: process.platform,
         desktopSupported: desktop.isDesktopSupported(),
-        version: "1.1.0",
+        activeRemoteCount: activeDesktopStreams.size,
+        version: "1.2.0",
         adb: adbInfo,
         deviceCount: devices.length,
         mcpEndpoint: `http://${HOST}:${PORT}/mcp`,
@@ -788,11 +792,23 @@ const server = http.createServer(async (req, res) => {
         "X-Accel-Buffering": "no",
         "X-AR-Encoder": stream.encoder,
       });
+      const sess = { res, child: stream.child, ip: req.socket?.remoteAddress || "", startedAt: Date.now() };
+      activeDesktopStreams.add(sess);
       stream.child.stdout.pipe(res);
-      const cleanup = () => { try { stream.child.kill(); } catch {} };
+      const cleanup = () => {
+        activeDesktopStreams.delete(sess);
+        try { stream.child.kill(); } catch {}
+        if (activeDesktopStreams.size === 0 && resolutionModified) {
+          resolutionModified = false;
+          desktop.desktopSetResolution(0, 0).catch(() => {});
+        }
+      };
       req.on("close", cleanup);
       res.on("close", cleanup);
-      stream.child.on("exit", () => { try { res.end(); } catch {} });
+      stream.child.on("exit", () => {
+        activeDesktopStreams.delete(sess);
+        try { res.end(); } catch {}
+      });
       return;
     }
     if (req.method === "GET" && pathname === "/api/desktop/frame") {
@@ -897,6 +913,42 @@ const server = http.createServer(async (req, res) => {
       const { text } = await readJsonBody(req);
       await desktop.desktopClipboardSet(String(text || ""));
       return sendJson(res, 200, { ok: true });
+    }
+    if (req.method === "GET" && pathname === "/api/desktop/windows") {
+      const windows = await desktop.desktopListWindows();
+      return sendJson(res, 200, { ok: true, windows });
+    }
+    if (req.method === "POST" && pathname === "/api/desktop/focus") {
+      const { hwnd } = await readJsonBody(req);
+      await desktop.desktopFocusWindow(hwnd);
+      return sendJson(res, 200, { ok: true });
+    }
+    if (req.method === "POST" && pathname === "/api/desktop/launch") {
+      const { app } = await readJsonBody(req);
+      await desktop.desktopLaunchApp(app);
+      return sendJson(res, 200, { ok: true });
+    }
+    if (req.method === "POST" && pathname === "/api/desktop/resolution") {
+      const { width, height } = await readJsonBody(req);
+      const w = Number(width) || 0;
+      const h = Number(height) || 0;
+      const resSize = await desktop.desktopSetResolution(w, h);
+      resolutionModified = (w > 0 && h > 0);
+      return sendJson(res, 200, { ok: true, ...resSize, modified: resolutionModified });
+    }
+    if (req.method === "POST" && pathname === "/api/desktop/kick") {
+      let kicked = 0;
+      for (const s of [...activeDesktopStreams]) {
+        kicked++;
+        try { s.child.kill(); } catch {}
+        try { s.res.end(); } catch {}
+        activeDesktopStreams.delete(s);
+      }
+      if (resolutionModified) {
+        resolutionModified = false;
+        desktop.desktopSetResolution(0, 0).catch(() => {});
+      }
+      return sendJson(res, 200, { ok: true, kicked });
     }
 
     // 4c. Bidirectional PC <-> Phone File Transfer API

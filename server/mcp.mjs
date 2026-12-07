@@ -2,7 +2,9 @@
 /**
  * android-remote Built-in Model Context Protocol (MCP) Server
  * Implements JSON-RPC 2.0 (2024-11-05) over Streamable HTTP (/mcp) and stdio.
+ * Supports both Android Phone-Use (10 tools) and Cross-Platform Desktop Computer-Use (8 tools).
  */
+import * as desktop from "./desktop.mjs";
 
 export const MCP_TOOLS = [
   {
@@ -125,6 +127,101 @@ export const MCP_TOOLS = [
       additionalProperties: false,
     },
   },
+  // ===== Cross-Platform Desktop Computer-Use MCP Tools (Windows / macOS / Linux) =====
+  {
+    name: "desktop_screenshot",
+    description: "Capture the current screen of the host computer (Windows / macOS / Linux) as a JPEG image for AI vision.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        max_width: { type: "number", description: "Max width in pixels (default 1280)" },
+        quality: { type: "number", description: "JPEG quality 30-90 (default 72)" },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "desktop_click",
+    description: "Click on the host computer desktop at (x, y) pixel coordinates. Supports left, right, middle, and double click.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        x: { type: "number" },
+        y: { type: "number" },
+        right: { type: "boolean", description: "Right click" },
+        dbl: { type: "boolean", description: "Double click" },
+        middle: { type: "boolean", description: "Middle click" },
+      },
+      required: ["x", "y"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "desktop_drag",
+    description: "Drag from (x1, y1) to (x2, y2) on the host computer desktop.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        x1: { type: "number" },
+        y1: { type: "number" },
+        x2: { type: "number" },
+        y2: { type: "number" },
+      },
+      required: ["x1", "y1", "x2", "y2"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "desktop_scroll",
+    description: "Scroll mouse wheel at (x, y) on the host computer desktop (positive delta scrolls up, negative scrolls down).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        x: { type: "number" },
+        y: { type: "number" },
+        delta: { type: "number", description: "Scroll delta, e.g. -240 (down) or 240 (up)" },
+      },
+      required: ["delta"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "desktop_type",
+    description: "Type text (supports Chinese/English/Unicode) into the focused input field on the host computer.",
+    inputSchema: {
+      type: "object",
+      properties: { text: { type: "string" } },
+      required: ["text"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "desktop_combo",
+    description: "Send a keyboard shortcut combo to the host computer, e.g. [\"CTRL\",\"C\"], [\"CTRL\",\"S\"], [\"ALT\",\"TAB\"], [\"WIN\",\"D\"].",
+    inputSchema: {
+      type: "object",
+      properties: {
+        keys: { type: "array", items: { type: "string" }, description: "Ordered list of keys to press together" },
+      },
+      required: ["keys"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "desktop_list_windows",
+    description: "List visible open application windows on the host computer (returns hwnd, title, process name).",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "desktop_focus_window",
+    description: "Bring a specific host computer window to the foreground by its hwnd (from desktop_list_windows).",
+    inputSchema: {
+      type: "object",
+      properties: { hwnd: { type: "string", description: "Window handle ID" } },
+      required: ["hwnd"],
+      additionalProperties: false,
+    },
+  },
 ];
 
 export async function handleMcpRpc(rpc, controller) {
@@ -137,7 +234,7 @@ export async function handleMcpRpc(rpc, controller) {
       result: {
         protocolVersion: "2024-11-05",
         capabilities: { tools: {} },
-        serverInfo: { name: "android-remote-mcp", version: "1.0.0" },
+        serverInfo: { name: "android-remote-mcp", version: "1.2.0" },
       },
     };
   }
@@ -178,7 +275,52 @@ export async function handleMcpRpc(rpc, controller) {
 async function executeTool(name, args, controller) {
   if (name === "list_devices") {
     const devices = await controller.listDevices();
-    return [{ type: "text", text: JSON.stringify(devices, null, 2) }];
+    const list = [...devices];
+    if (desktop.isDesktopSupported()) list.push(desktop.getDesktopDevice());
+    return [{ type: "text", text: JSON.stringify(list, null, 2) }];
+  }
+
+  // Cross-Platform Desktop Computer-Use Tools
+  if (name.startsWith("desktop_")) {
+    if (!desktop.isDesktopSupported()) {
+      throw new Error("Desktop remote control is not available on this host.");
+    }
+    if (name === "desktop_screenshot") {
+      const jpg = await desktop.captureDesktopJpeg(args.max_width ?? 1280, args.quality ?? 72);
+      const info = desktop.getDesktopDevice();
+      return [
+        { type: "image", data: jpg.toString("base64"), mimeType: "image/jpeg" },
+        { type: "text", text: `Captured host desktop ${info.name} (${info.width}x${info.height}, ${jpg.length} bytes).` },
+      ];
+    }
+    if (name === "desktop_click") {
+      await desktop.desktopClick(args.x, args.y, { right: Boolean(args.right), dbl: Boolean(args.dbl), middle: Boolean(args.middle) });
+      return [{ type: "text", text: `Desktop clicked (${args.x}, ${args.y}).` }];
+    }
+    if (name === "desktop_drag") {
+      await desktop.desktopDrag(args.x1, args.y1, args.x2, args.y2);
+      return [{ type: "text", text: `Desktop dragged (${args.x1},${args.y1}) -> (${args.x2},${args.y2}).` }];
+    }
+    if (name === "desktop_scroll") {
+      await desktop.desktopScroll(args.x ?? -1, args.y ?? -1, args.delta);
+      return [{ type: "text", text: `Desktop scrolled delta=${args.delta}.` }];
+    }
+    if (name === "desktop_type") {
+      await desktop.desktopTypeText(args.text);
+      return [{ type: "text", text: `Typed text on host desktop.` }];
+    }
+    if (name === "desktop_combo") {
+      await desktop.desktopCombo(Array.isArray(args.keys) ? args.keys : []);
+      return [{ type: "text", text: `Sent desktop combo: ${(args.keys || []).join("+")}.` }];
+    }
+    if (name === "desktop_list_windows") {
+      const wins = await desktop.desktopListWindows();
+      return [{ type: "text", text: JSON.stringify(wins, null, 2) }];
+    }
+    if (name === "desktop_focus_window") {
+      await desktop.desktopFocusWindow(args.hwnd);
+      return [{ type: "text", text: `Focused desktop window ${args.hwnd}.` }];
+    }
   }
 
   const deviceId = await controller.resolveDeviceId(args.device_id);

@@ -29,6 +29,34 @@ public static class WinDeskHelper {
     [DllImport("user32.dll")] static extern bool SetCursorPos(int X, int Y);
     [DllImport("user32.dll")] static extern void mouse_event(uint dwFlags, int dx, int dy, int dwData, UIntPtr dwExtraInfo);
     [DllImport("user32.dll")] static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+    delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder lpString, int nMaxCount);
+    [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int dwProcessId);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+    struct DEVMODE {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+        public short dmSpecVersion; public short dmDriverVersion; public short dmSize; public short dmDriverExtra;
+        public int dmFields; public int dmPositionX; public int dmPositionY;
+        public int dmDisplayOrientation; public int dmDisplayFixedOutput;
+        public short dmColor; public short dmDuplex; public short dmYResolution; public short dmTTOption; public short dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+        public short dmLogPixels; public int dmBitsPerPel; public int dmPelsWidth; public int dmPelsHeight;
+        public int dmDisplayFlags; public int dmDisplayFrequency;
+        public int dmICMMethod; public int dmICMIntent; public int dmMediaType; public int dmDitherType;
+        public int dmReserved1; public int dmReserved2; public int dmPanningWidth; public int dmPanningHeight;
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Auto)] static extern bool EnumDisplaySettings(string deviceName, int modeNum, ref DEVMODE devMode);
+    [DllImport("user32.dll", CharSet = CharSet.Auto)] static extern int ChangeDisplaySettings(ref DEVMODE devMode, int flags);
+    static int origScreenW = 0;
+    static int origScreenH = 0;
 
     const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
     const uint MOUSEEVENTF_LEFTUP = 0x0004;
@@ -54,6 +82,8 @@ public static class WinDeskHelper {
         var bounds = Screen.PrimaryScreen.Bounds;
         screenW = bounds.Width;
         screenH = bounds.Height;
+        origScreenW = screenW;
+        origScreenH = screenH;
         rawBmp = new Bitmap(screenW, screenH, PixelFormat.Format32bppArgb);
         rawG = Graphics.FromImage(rawBmp);
         foreach (var c in ImageCodecInfo.GetImageEncoders()) {
@@ -229,6 +259,77 @@ public static class WinDeskHelper {
         t.Join(500);
         return result;
     }
+
+    static string EscJson(string s) {
+        if (s == null) return "";
+        string bs = ((char)92).ToString();
+        string qt = ((char)34).ToString();
+        return s.Replace(bs, bs + bs).Replace(qt, bs + qt).Replace(((char)13).ToString(), " ").Replace(((char)10).ToString(), " ").Replace(((char)9).ToString(), " ");
+    }
+
+    public static string ListWindowsJson() {
+        var list = new System.Collections.Generic.List<string>();
+        EnumWindows((hWnd, lParam) => {
+            if (!IsWindowVisible(hWnd)) return true;
+            int len = GetWindowTextLength(hWnd);
+            if (len <= 0 || len > 200) return true;
+            var sb = new System.Text.StringBuilder(len + 1);
+            GetWindowText(hWnd, sb, sb.Capacity);
+            string title = sb.ToString().Trim();
+            if (string.IsNullOrEmpty(title) || title == "Program Manager") return true;
+            uint pid = 0;
+            GetWindowThreadProcessId(hWnd, out pid);
+            string procName = "";
+            try { procName = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch {}
+            if (procName == "TextInputHost" || procName == "ShellExperienceHost") return true;
+            string q = ((char)34).ToString();
+            list.Add("{" + q + "hwnd" + q + ":" + q + hWnd.ToInt64() + q + "," + q + "title" + q + ":" + q + EscJson(title) + q + "," + q + "proc" + q + ":" + q + EscJson(procName) + q + "," + q + "minimized" + q + ":" + (IsIconic(hWnd) ? "true" : "false") + "}");
+            return list.Count < 32;
+        }, IntPtr.Zero);
+        return "[" + string.Join(",", list.ToArray()) + "]";
+    }
+
+    public static void FocusWindow(long hwndVal) {
+        IntPtr h = new IntPtr(hwndVal);
+        try { AllowSetForegroundWindow(-1); } catch {}
+        if (IsIconic(h)) ShowWindow(h, 9); else ShowWindow(h, 5);
+        SetForegroundWindow(h);
+    }
+
+    public static string SetResolution(int targetW, int targetH) {
+        if (targetW <= 0 || targetH <= 0) {
+            targetW = origScreenW;
+            targetH = origScreenH;
+        }
+        DEVMODE dm = new DEVMODE();
+        dm.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+        DEVMODE best = new DEVMODE();
+        bool found = false;
+        int bestDiff = int.MaxValue;
+        for (int i = 0; EnumDisplaySettings(null, i, ref dm); i++) {
+            if (dm.dmBitsPerPel < 32) continue;
+            int diff = Math.Abs(dm.dmPelsWidth - targetW) + Math.Abs(dm.dmPelsHeight - targetH);
+            if (diff < bestDiff || (diff == bestDiff && dm.dmDisplayFrequency > best.dmDisplayFrequency)) {
+                bestDiff = diff;
+                best = dm;
+                found = true;
+            }
+        }
+        if (!found) return screenW + "x" + screenH;
+        best.dmFields = 0x00080000 | 0x00100000; // DM_PELSWIDTH | DM_PELSHEIGHT
+        int res = ChangeDisplaySettings(ref best, 0);
+        if (res == 0) {
+            screenW = best.dmPelsWidth;
+            screenH = best.dmPelsHeight;
+            try {
+                if (rawG != null) rawG.Dispose();
+                if (rawBmp != null) rawBmp.Dispose();
+                rawBmp = new Bitmap(screenW, screenH, PixelFormat.Format32bppArgb);
+                rawG = Graphics.FromImage(rawBmp);
+            } catch {}
+        }
+        return screenW + "x" + screenH;
+    }
 }
 "@
 
@@ -300,6 +401,19 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
             $txt = [WinDeskHelper]::GetClipboardText()
             $b64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($txt))
             [Console]::Out.WriteLine("CLIP " + $b64)
+            [Console]::Out.Flush()
+        } elseif ($cmd -eq "WINS") {
+            $json = [WinDeskHelper]::ListWindowsJson()
+            $b64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($json))
+            [Console]::Out.WriteLine("WINS " + $b64)
+            [Console]::Out.Flush()
+        } elseif ($cmd -eq "FOCUS") {
+            [WinDeskHelper]::FocusWindow([long]$parts[1])
+            [Console]::Out.WriteLine("OK")
+            [Console]::Out.Flush()
+        } elseif ($cmd -eq "SETRES") {
+            $sz = [WinDeskHelper]::SetResolution([int]$parts[1], [int]$parts[2])
+            [Console]::Out.WriteLine("RES " + $sz)
             [Console]::Out.Flush()
         }
     } catch {
@@ -478,14 +592,58 @@ export async function desktopClipboardSet(text) {
   await sendCommand(`CLIPSET ${b64}`);
 }
 
+export async function desktopListWindows() {
+  const resp = await sendCommand("WINS");
+  if (!resp.startsWith("WINS ")) return [];
+  try {
+    return JSON.parse(Buffer.from(resp.slice(5), "base64").toString("utf8"));
+  } catch {
+    return [];
+  }
+}
+
+export async function desktopFocusWindow(hwnd) {
+  if (!/^-?\d+$/.test(String(hwnd || ""))) return;
+  await sendCommand(`FOCUS ${String(hwnd)}`);
+}
+
+const SAFE_LAUNCH_APPS = {
+  explorer: ["explorer.exe", []],
+  notepad: ["notepad.exe", []],
+  calc: ["calc.exe", []],
+  cmd: ["cmd.exe", ["/c", "start", "cmd.exe"]],
+  powershell: ["cmd.exe", ["/c", "start", "powershell.exe"]],
+  taskmgr: ["taskmgr.exe", []],
+  settings: ["cmd.exe", ["/c", "start", "ms-settings:"]],
+  edge: ["cmd.exe", ["/c", "start", "msedge"]],
+  chrome: ["cmd.exe", ["/c", "start", "chrome"]],
+};
+
+export async function desktopLaunchApp(appKey) {
+  const entry = SAFE_LAUNCH_APPS[String(appKey || "").toLowerCase()];
+  if (!entry) throw new Error("Unsupported quick app");
+  spawn(entry[0], entry[1], { windowsHide: true, detached: true, stdio: "ignore" }).unref();
+}
+
+export async function desktopSetResolution(width = 0, height = 0) {
+  const resp = await sendCommand(`SETRES ${Math.round(Number(width) || 0)} ${Math.round(Number(height) || 0)}`);
+  const m = resp.match(/RES\s+(\d+)x(\d+)/);
+  if (m) {
+    screenWidth = Number(m[1]) || screenWidth;
+    screenHeight = Number(m[2]) || screenHeight;
+  }
+  return { width: screenWidth, height: screenHeight };
+}
+
 export function warmupDesktopHelper() {
   if (!isWindowsDesktopSupported()) return;
   ensureHelper().catch(() => {});
 }
 
-// ================= Hardware H.264 60 FPS Desktop Streaming (NVENC / QSV / AMF / x264) =================
+// ================= Hardware H.264 60 FPS Desktop Streaming (DXGI ddagrab / gdigrab + NVENC / QSV / AMF / x264) =================
 let cachedFfmpegBin = "";
 let cachedEncoder = "";
+let cachedDdaGrab = null;
 let ffmpegDownloadPromise = null;
 
 export function findFfmpegBinary() {
@@ -561,6 +719,17 @@ function detectBestEncoder(ffmpegBin) {
   return cachedEncoder;
 }
 
+function detectDdaGrab(ffmpegBin) {
+  if (cachedDdaGrab !== null) return cachedDdaGrab;
+  const test = spawnSync(
+    ffmpegBin,
+    ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "ddagrab=output_idx=0:framerate=30:draw_mouse=1", "-frames:v", "1", "-vf", "hwdownload,format=bgra,format=yuv420p", "-f", "null", "-"],
+    { windowsHide: true, timeout: 4000 }
+  );
+  cachedDdaGrab = test.status === 0;
+  return cachedDdaGrab;
+}
+
 export function spawnDesktopH264({ maxWidth = 1600, fps = 60, bitrate = 5_000_000 } = {}) {
   const bin = findFfmpegBinary();
   if (!bin) {
@@ -568,6 +737,7 @@ export function spawnDesktopH264({ maxWidth = 1600, fps = 60, bitrate = 5_000_00
     return null;
   }
   const enc = detectBestEncoder(bin);
+  const useDda = detectDdaGrab(bin);
   const w = Math.max(640, Math.min(1920, Math.floor(maxWidth / 2) * 2));
   const rate = Math.max(15, Math.min(60, Number(fps) || 60));
   const brKbps = Math.round(Math.max(1_000_000, Math.min(16_000_000, bitrate)) / 1000);
@@ -584,16 +754,16 @@ export function spawnDesktopH264({ maxWidth = 1600, fps = 60, bitrate = 5_000_00
       ? ["-c:v", "h264_amf", "-usage", "ultralowlatency", "-quality", "speed", "-b:v", br, "-g", gop]
       : ["-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-b:v", br, "-maxrate", br, "-bufsize", buf, "-g", gop];
 
+  const inputArgs = useDda
+    ? ["-f", "lavfi", "-i", `ddagrab=output_idx=0:framerate=${rate}:draw_mouse=1`, "-vf", `hwdownload,format=bgra,scale='min(${w},iw)':-2,format=yuv420p`]
+    : ["-f", "gdigrab", "-framerate", String(rate), "-draw_mouse", "1", "-i", "desktop", "-vf", `scale='min(${w},iw)':-2,format=yuv420p`];
+
   const args = [
     "-hide_banner",
     "-loglevel", "error",
     "-fflags", "+nobuffer",
     "-flags", "+low_delay",
-    "-f", "gdigrab",
-    "-framerate", String(rate),
-    "-draw_mouse", "1",
-    "-i", "desktop",
-    "-vf", `scale='min(${w},iw)':-2,format=yuv420p`,
+    ...inputArgs,
     "-fps_mode", "cfr",
     ...encArgs,
     "-bf", "0",
@@ -602,7 +772,7 @@ export function spawnDesktopH264({ maxWidth = 1600, fps = 60, bitrate = 5_000_00
     "pipe:1",
   ];
   const child = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
-  return { child, encoder: enc };
+  return { child, encoder: `${enc}${useDda ? "+ddagrab" : "+gdigrab"}` };
 }
 
 export function shutdownDesktopHelper() {

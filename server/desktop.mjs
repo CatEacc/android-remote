@@ -92,6 +92,30 @@ export function desktopClipboardSet(text) {
   return b.desktopClipboardSet(text);
 }
 
+export function desktopListWindows() {
+  const b = backend();
+  if (!b || !b.desktopListWindows) return Promise.resolve([]);
+  return b.desktopListWindows();
+}
+
+export function desktopFocusWindow(hwnd) {
+  const b = backend();
+  if (!b || !b.desktopFocusWindow) return Promise.resolve();
+  return b.desktopFocusWindow(hwnd);
+}
+
+export function desktopLaunchApp(appKey) {
+  const b = backend();
+  if (!b || !b.desktopLaunchApp) return Promise.resolve();
+  return b.desktopLaunchApp(appKey);
+}
+
+export function desktopSetResolution(width, height) {
+  const b = backend();
+  if (!b || !b.desktopSetResolution) return Promise.resolve({ width: 0, height: 0 });
+  return b.desktopSetResolution(width, height);
+}
+
 export function desktopSetMute(mute) {
   const b = backend();
   if (!b) return Promise.resolve();
