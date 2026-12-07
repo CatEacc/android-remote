@@ -799,6 +799,7 @@ const server = http.createServer(async (req, res) => {
         activeDesktopStreams.delete(sess);
         try { stream.child.kill(); } catch {}
         if (activeDesktopStreams.size === 0) {
+          desktop.desktopSetViewport({ enabled: false }).catch(() => {});
           desktop.desktopRestoreWindows().catch(() => {});
           if (resolutionModified) {
             resolutionModified = false;
@@ -925,6 +926,12 @@ const server = http.createServer(async (req, res) => {
       const { index } = await readJsonBody(req);
       const info = await desktop.desktopSelectScreen(index);
       return sendJson(res, 200, { ok: true, screen: info });
+    }
+    if (req.method === "POST" && pathname === "/api/desktop/viewport") {
+      const { enabled, ratio } = await readJsonBody(req);
+      const vp = await desktop.desktopSetViewport({ enabled: Boolean(enabled), ratio: Number(ratio) || 0.46 });
+      if (!enabled) await desktop.desktopRestoreWindows().catch(() => {});
+      return sendJson(res, 200, { ok: true, viewport: vp });
     }
     if (req.method === "GET" && pathname === "/api/desktop/windows") {
       const windows = await desktop.desktopListWindows();

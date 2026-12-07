@@ -122,6 +122,12 @@ export function desktopSelectScreen(idx) {
   return b.desktopSelectScreen(idx);
 }
 
+export function desktopSetViewport(opts) {
+  const b = backend();
+  if (!b || !b.desktopSetViewport) return Promise.resolve({ enabled: false });
+  return b.desktopSetViewport(opts);
+}
+
 export function desktopLaunchApp(appKey) {
   const b = backend();
   if (!b || !b.desktopLaunchApp) return Promise.resolve();

@@ -77,6 +77,15 @@ public static class WinDeskHelper {
     static int screenY = 0;
     static int screenW = 1920;
     static int screenH = 1080;
+    static bool vpEnabled = false;
+    static int vpX = 0;
+    static int vpY = 0;
+    static int vpW = 0;
+    static int vpH = 0;
+    static int EffX() { return vpEnabled ? vpX : screenX; }
+    static int EffY() { return vpEnabled ? vpY : screenY; }
+    static int EffW() { return vpEnabled ? vpW : screenW; }
+    static int EffH() { return vpEnabled ? vpH : screenH; }
     static Bitmap rawBmp;
     static Graphics rawG;
     static Bitmap scaledBmp;
@@ -137,16 +146,39 @@ public static class WinDeskHelper {
         return GetInfo();
     }
 
-    public static string CaptureBase64(int maxWidth, long quality) {
-        int dstW = screenW;
-        int dstH = screenH;
-        if (maxWidth > 0 && screenW > maxWidth) {
-            dstW = maxWidth;
-            dstH = (int)Math.Round((double)screenH * maxWidth / screenW);
+    public static string SetViewport(int x, int y, int w, int h) {
+        if (w <= 0 || h <= 0) {
+            vpEnabled = false;
+            vpX = 0; vpY = 0; vpW = 0; vpH = 0;
+        } else {
+            int cw = Math.Max(360, Math.Min(screenW, (w / 2) * 2));
+            int ch = Math.Max(480, Math.Min(screenH, (h / 2) * 2));
+            int cx = screenX + Math.Max(0, Math.Min(screenW - cw, x));
+            int cy = screenY + Math.Max(0, Math.Min(screenH - ch, y));
+            vpEnabled = true;
+            vpX = cx; vpY = cy; vpW = cw; vpH = ch;
         }
-        rawG.CopyFromScreen(screenX, screenY, 0, 0, new Size(screenW, screenH), CopyPixelOperation.SourceCopy);
+        try {
+            if (rawG != null) rawG.Dispose();
+            if (rawBmp != null) rawBmp.Dispose();
+            rawBmp = new Bitmap(EffW(), EffH(), PixelFormat.Format32bppArgb);
+            rawG = Graphics.FromImage(rawBmp);
+        } catch {}
+        return (vpEnabled ? "1 " : "0 ") + EffW() + "x" + EffH() + "@" + EffX() + "," + EffY();
+    }
+
+    public static string CaptureBase64(int maxWidth, long quality) {
+        int ew = EffW();
+        int eh = EffH();
+        int dstW = ew;
+        int dstH = eh;
+        if (maxWidth > 0 && ew > maxWidth) {
+            dstW = maxWidth;
+            dstH = (int)Math.Round((double)eh * maxWidth / ew);
+        }
+        rawG.CopyFromScreen(EffX(), EffY(), 0, 0, new Size(ew, eh), CopyPixelOperation.SourceCopy);
         Bitmap target = rawBmp;
-        if (dstW != screenW) {
+        if (dstW != ew) {
             if (scaledBmp == null || lastDstW != dstW || lastDstH != dstH) {
                 if (scaledG != null) scaledG.Dispose();
                 if (scaledBmp != null) scaledBmp.Dispose();
@@ -174,7 +206,7 @@ public static class WinDeskHelper {
     }
 
     public static void Click(int x, int y, bool right, bool dbl, bool middle) {
-        SetCursorPos(screenX + x, screenY + y);
+        SetCursorPos(EffX() + x, EffY() + y);
         Thread.Sleep(10);
         if (middle) {
             mouse_event(MOUSEEVENTF_MIDDLEDOWN, 0, 0, 0, UIntPtr.Zero);
@@ -198,7 +230,7 @@ public static class WinDeskHelper {
     }
 
     public static void Drag(int x1, int y1, int x2, int y2) {
-        int ax1 = screenX + x1, ay1 = screenY + y1, ax2 = screenX + x2, ay2 = screenY + y2;
+        int ax1 = EffX() + x1, ay1 = EffY() + y1, ax2 = EffX() + x2, ay2 = EffY() + y2;
         SetCursorPos(ax1, ay1);
         Thread.Sleep(15);
         mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
@@ -242,7 +274,7 @@ public static class WinDeskHelper {
     [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumerator {}
 
     public static void Move(int x, int y) {
-        SetCursorPos(screenX + x, screenY + y);
+        SetCursorPos(EffX() + x, EffY() + y);
     }
 
     public static void SetMute(bool mute) {
@@ -264,7 +296,7 @@ public static class WinDeskHelper {
     }
 
     public static void Scroll(int x, int y, int delta) {
-        if (x >= 0 && y >= 0) SetCursorPos(screenX + x, screenY + y);
+        if (x >= 0 && y >= 0) SetCursorPos(EffX() + x, EffY() + y);
         mouse_event(MOUSEEVENTF_WHEEL, 0, 0, delta, UIntPtr.Zero);
     }
 
@@ -342,7 +374,7 @@ public static class WinDeskHelper {
                 savedWinRects[hwndVal] = oldR;
             }
             ShowWindow(h, 1); // SW_SHOWNORMAL so MoveWindow can cross monitors & resize freely
-            MoveWindow(h, screenX, screenY, screenW, screenH, true);
+            MoveWindow(h, EffX(), EffY(), EffW(), EffH(), true);
         }
         SetForegroundWindow(h);
     }
@@ -493,6 +525,10 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
             $info = [WinDeskHelper]::SelectScreen([int]$parts[1])
             [Console]::Out.WriteLine("SCR " + $info)
             [Console]::Out.Flush()
+        } elseif ($cmd -eq "SETVP") {
+            $info = [WinDeskHelper]::SetViewport([int]$parts[1], [int]$parts[2], [int]$parts[3], [int]$parts[4])
+            [Console]::Out.WriteLine("VP " + $info)
+            [Console]::Out.Flush()
         } elseif ($cmd -eq "SETRES") {
             $sz = [WinDeskHelper]::SetResolution([int]$parts[1], [int]$parts[2])
             [Console]::Out.WriteLine("RES " + $sz)
@@ -512,6 +548,11 @@ let screenX = 0;
 let screenY = 0;
 let screenWidth = 1920;
 let screenHeight = 1080;
+let vpEnabled = false;
+let vpX = 0;
+let vpY = 0;
+let vpWidth = 0;
+let vpHeight = 0;
 let lineBuf = "";
 const pendingQueue = [];
 
@@ -714,6 +755,36 @@ export async function desktopListScreens() {
   }
 }
 
+export async function desktopSetViewport({ enabled = false, ratio = 0.46 } = {}) {
+  await ensureHelper();
+  if (!enabled) {
+    const resp = await sendCommand("SETVP 0 0 0 0");
+    vpEnabled = false;
+    vpX = 0; vpY = 0; vpWidth = 0; vpHeight = 0;
+    return { enabled: false, width: screenWidth, height: screenHeight, portrait: screenHeight > screenWidth, raw: resp };
+  }
+  const r = Math.max(0.38, Math.min(0.75, Number(ratio) || 0.46));
+  const h = Math.floor(screenHeight / 2) * 2;
+  const w = Math.max(420, Math.min(screenWidth, Math.floor((h * r) / 2) * 2));
+  const resp = await sendCommand(`SETVP 0 0 ${w} ${h}`);
+  const m = String(resp || "").match(/VP\s+(\d)\s+(\d+)x(\d+)@(-?\d+),(-?\d+)/);
+  if (m) {
+    vpEnabled = m[1] === "1";
+    vpWidth = Number(m[2]) || w;
+    vpHeight = Number(m[3]) || h;
+    vpX = Number(m[4]) || screenX;
+    vpY = Number(m[5]) || screenY;
+  }
+  return {
+    enabled: vpEnabled,
+    x: vpX,
+    y: vpY,
+    width: vpEnabled ? vpWidth : screenWidth,
+    height: vpEnabled ? vpHeight : screenHeight,
+    portrait: (vpEnabled ? vpHeight : screenHeight) > (vpEnabled ? vpWidth : screenWidth),
+  };
+}
+
 export async function desktopSelectScreen(idx) {
   const resp = await sendCommand(`SETSCREEN ${Math.max(0, Math.round(Number(idx) || 0))}`);
   if (resp.startsWith("SCR ")) parseScreenInfo(resp.slice(4));
@@ -874,14 +945,21 @@ export function spawnDesktopH264({ maxWidth = 1600, fps = 60, bitrate = 5_000_00
       ? ["-c:v", "h264_amf", "-usage", "ultralowlatency", "-quality", "speed", "-b:v", br, "-g", gop]
       : ["-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-b:v", br, "-maxrate", br, "-bufsize", buf, "-g", gop];
 
-  const isPortrait = screenHeight > screenWidth;
+  const effX = vpEnabled ? vpX : screenX;
+  const effY = vpEnabled ? vpY : screenY;
+  const effW = vpEnabled ? vpWidth : screenWidth;
+  const effH = vpEnabled ? vpHeight : screenHeight;
+  const relX = Math.max(0, effX - screenX);
+  const relY = Math.max(0, effY - screenY);
+  const isPortrait = effH > effW;
+  const cropFilter = vpEnabled ? `crop=${effW}:${effH}:${relX}:${relY},` : "";
   const scaleFilter = isPortrait
     ? `scale=-2:'min(${w},ih)'`
     : `scale='min(${w},iw)':-2`;
 
   const inputArgs = useDda
-    ? ["-f", "lavfi", "-i", `ddagrab=output_idx=${activeScreenIdx}:framerate=${rate}:draw_mouse=1`, "-vf", `hwdownload,format=bgra,${scaleFilter},format=yuv420p`]
-    : ["-f", "gdigrab", "-framerate", String(rate), "-draw_mouse", "1", "-offset_x", String(screenX), "-offset_y", String(screenY), "-video_size", `${screenWidth}x${screenHeight}`, "-i", "desktop", "-vf", `${scaleFilter},format=yuv420p`];
+    ? ["-f", "lavfi", "-i", `ddagrab=output_idx=${activeScreenIdx}:framerate=${rate}:draw_mouse=1`, "-vf", `hwdownload,format=bgra,${cropFilter}${scaleFilter},format=yuv420p`]
+    : ["-f", "gdigrab", "-framerate", String(rate), "-draw_mouse", "1", "-offset_x", String(effX), "-offset_y", String(effY), "-video_size", `${effW}x${effH}`, "-i", "desktop", "-vf", `${scaleFilter},format=yuv420p`];
 
   const args = [
     "-hide_banner",
