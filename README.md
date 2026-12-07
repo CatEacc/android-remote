@@ -2,8 +2,8 @@
   <img src="./android_banner.svg" alt="AR远控 — CatEacc" width="100%" />
 
   <h1>AR远控 (android-remote)</h1>
-  <p><b>零依赖开源全平台 60 FPS 远控与 AI Phone-Use MCP 平台</b></p>
-  <p>原生 Windows <code>AR远控.exe</code> · <b>Win 控 Win / macOS / Ubuntu / Debian</b>（物理键鼠快捷键直通 / 远程主机簿 / 剪贴板同步）· 手机 60 FPS 控电脑 · 电脑 60 FPS 控安卓 · AI MCP 自动化</p>
+  <p><b>零依赖开源全平台 60 FPS 远控与 Computer-Use + Phone-Use AI MCP 平台</b></p>
+  <p>原生 Windows <code>AR远控.exe</code> · <b>Win 控 Win / macOS / Ubuntu / Debian</b>（DXGI 硬编 / 防堆帧低延迟画布 / 窗口切换器 / 双指滚轮手势 / 剪贴板同步）· 电脑 60 FPS 控安卓 · 18 个全栈 AI MCP 工具</p>
 
   <p>
     <a href="https://github.com/CatEacc/android-remote/releases/latest"><img src="https://img.shields.io/github/v/release/CatEacc/android-remote?style=flat-square&color=111111" alt="Release" /></a>
@@ -16,6 +16,7 @@
 
   <p>
     <a href="https://github.com/CatEacc/android-remote/releases/latest">下载最新版客户端</a> ·
+    <a href="./README_EN.md">English</a> ·
     <a href="./docs/MCP_GUIDE.md">AI MCP 接入详细教程</a> ·
     <a href="./docs/VPS_RELAY_GUIDE.md">自建加密中继教程</a> ·
     <a href="https://cateacc.github.io/">CatEacc 门户</a> ·
@@ -40,12 +41,12 @@
 | 模块 | 能力说明 |
 | :--- | :--- |
 | **原生 Windows 桌面端 (`AR远控.exe`)** | 135 KB 原生 64 位 WebView2 壳（内嵌钛灰 AR 图标），单实例防多开、点 `X` 缩回系统托盘、现代圆角托盘菜单、开机静默自启 |
-| **电脑 <-> 电脑全平台互控（Win / macOS / Ubuntu / Debian）** | 支持 **Win 控 Win / macOS / Ubuntu / Debian** 以及任意浏览器直连：内置 **远程电脑地址簿**、**物理鼠标悬停/左中右键/双击/拖拽/滚轮直通**、**物理键盘与快捷键直通**、**两端剪贴板一键双向同步**；Windows 支持 NVENC/QSV/AMF、macOS 支持 VideoToolbox 硬编 + 零依赖 CoreGraphics 键鼠、Linux (Ubuntu/Debian) 支持 X11 `x11grab` + `xdotool` |
-| **手机 -> 电脑远控（Win / macOS / Linux）** | 自动探测硬件 60 FPS H.264 编码；横屏全屏操控、**触控板指针 + 可拖动悬浮虚拟鼠标**、**三栏电脑软键盘**（输入法 / 快捷键 / `Ctrl·Shift·Alt·Win` 组合锁定 + `F1~F12` + 方向键）、**双向文件互传**、**被控端静音运行 / 断开自动锁屏** |
+| **电脑 <-> 电脑全平台互控（Win / macOS / Ubuntu / Debian）** | 支持 **Win 控 Win / macOS / Ubuntu / Debian** 与任意浏览器直连：内置 **远程电脑地址簿**、**DXGI `ddagrab` + NVENC/QSV/AMF 硬编**、**WebCodecs 防堆帧 + `desynchronized` 低延迟画布**、**物理键鼠与快捷键直通**、**剪贴板双向同步**、**在线远控连接提醒与一键断开踢出** |
+| **手机 -> 电脑远控（Win / macOS / Linux）** | **原生触屏手势**（双指上下滑滚轮 / 单指长按右键）、**电脑窗口切换器与快捷软件启动**、**一键大字适配分辨率 720p（断开自动还原）**、触控板指针 + 悬浮虚拟鼠标、三栏电脑软键盘、双向文件互传、被控端静音运行 / 断开自动锁屏 |
 | **电脑 -> Android 真机远控** | 60 FPS 硬件 H.264（流畅 2M / 高清 4M / 原画 12M 1080p）、48kHz 系统音频转发、横屏旋转 90° 与全屏看片放大、仅息屏防窥、无线 ADB mDNS 自动重连、应用抽屉一键启动 |
 | **手机统一版 APK (`v1.0.11`)** | 369 KB 零第三方 SDK，工业毛玻璃双主题（纸白 / 哑光碳黑）+ 悬浮滑动胶囊底栏 + 内置相机扫码 + **应用内一键自动更新** |
 | **永久固定公网 / 免配置直连** | 支持 **BYO 自有 Cloudflare 永久域名**（仅存本机 `ar-config.json`，启动自动挂载）、官方免配置临时公网隧道、自动识别 **Tailscale / ZeroTier P2P 固定 IP**，零第三方中心服务器 |
-| **AI Phone-Use MCP 服务器** | 内置标准 Streamable HTTP (`POST /mcp`) 与 Stdio MCP 服务端，提供 10 个原子操控工具（截图、UI 控件树、点击、滑动、输入、启动应用、Logcat） |
+| **Computer-Use + Phone-Use 双栈 AI MCP** | 内置标准 Streamable HTTP (`POST /mcp`) 与 Stdio MCP 服务端，提供 **18 个原子操控工具**（10 个 Android 真机工具 + 8 个 Windows/macOS/Linux 电脑桌面工具：截屏、点击、拖拽、滚轮、输入、快捷键、窗口列表与切换） |
 
 ---
 
