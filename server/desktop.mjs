@@ -98,10 +98,28 @@ export function desktopListWindows() {
   return b.desktopListWindows();
 }
 
-export function desktopFocusWindow(hwnd) {
+export function desktopFocusWindow(hwnd, opts) {
   const b = backend();
   if (!b || !b.desktopFocusWindow) return Promise.resolve();
-  return b.desktopFocusWindow(hwnd);
+  return b.desktopFocusWindow(hwnd, opts);
+}
+
+export function desktopRestoreWindows() {
+  const b = backend();
+  if (!b || !b.desktopRestoreWindows) return Promise.resolve(0);
+  return b.desktopRestoreWindows();
+}
+
+export function desktopListScreens() {
+  const b = backend();
+  if (!b || !b.desktopListScreens) return Promise.resolve([]);
+  return b.desktopListScreens();
+}
+
+export function desktopSelectScreen(idx) {
+  const b = backend();
+  if (!b || !b.desktopSelectScreen) return Promise.resolve(null);
+  return b.desktopSelectScreen(idx);
 }
 
 export function desktopLaunchApp(appKey) {

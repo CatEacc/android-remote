@@ -798,9 +798,12 @@ const server = http.createServer(async (req, res) => {
       const cleanup = () => {
         activeDesktopStreams.delete(sess);
         try { stream.child.kill(); } catch {}
-        if (activeDesktopStreams.size === 0 && resolutionModified) {
-          resolutionModified = false;
-          desktop.desktopSetResolution(0, 0).catch(() => {});
+        if (activeDesktopStreams.size === 0) {
+          desktop.desktopRestoreWindows().catch(() => {});
+          if (resolutionModified) {
+            resolutionModified = false;
+            desktop.desktopSetResolution(0, 0).catch(() => {});
+          }
         }
       };
       req.on("close", cleanup);
@@ -914,14 +917,27 @@ const server = http.createServer(async (req, res) => {
       await desktop.desktopClipboardSet(String(text || ""));
       return sendJson(res, 200, { ok: true });
     }
+    if (req.method === "GET" && pathname === "/api/desktop/screens") {
+      const screens = await desktop.desktopListScreens();
+      return sendJson(res, 200, { ok: true, screens });
+    }
+    if (req.method === "POST" && pathname === "/api/desktop/screen") {
+      const { index } = await readJsonBody(req);
+      const info = await desktop.desktopSelectScreen(index);
+      return sendJson(res, 200, { ok: true, screen: info });
+    }
     if (req.method === "GET" && pathname === "/api/desktop/windows") {
       const windows = await desktop.desktopListWindows();
       return sendJson(res, 200, { ok: true, windows });
     }
     if (req.method === "POST" && pathname === "/api/desktop/focus") {
-      const { hwnd } = await readJsonBody(req);
-      await desktop.desktopFocusWindow(hwnd);
+      const { hwnd, fit } = await readJsonBody(req);
+      await desktop.desktopFocusWindow(hwnd, { fit: Boolean(fit) });
       return sendJson(res, 200, { ok: true });
+    }
+    if (req.method === "POST" && pathname === "/api/desktop/restore-windows") {
+      const restored = await desktop.desktopRestoreWindows();
+      return sendJson(res, 200, { ok: true, restored });
     }
     if (req.method === "POST" && pathname === "/api/desktop/launch") {
       const { app } = await readJsonBody(req);

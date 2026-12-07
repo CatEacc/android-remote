@@ -39,6 +39,10 @@ public static class WinDeskHelper {
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int dwProcessId);
+    [DllImport("user32.dll")] static extern bool MoveWindow(IntPtr hWnd, int X, int Y, int nWidth, int nHeight, bool bRepaint);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+    static System.Collections.Generic.Dictionary<long, RECT> savedWinRects = new System.Collections.Generic.Dictionary<long, RECT>();
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
     struct DEVMODE {
@@ -68,6 +72,9 @@ public static class WinDeskHelper {
     const uint KEYEVENTF_KEYUP = 0x0002;
 
     static ImageCodecInfo jpegCodec;
+    static int activeScreenIdx = 0;
+    static int screenX = 0;
+    static int screenY = 0;
     static int screenW = 1920;
     static int screenH = 1080;
     static Bitmap rawBmp;
@@ -77,22 +84,57 @@ public static class WinDeskHelper {
     static int lastDstW = 0;
     static int lastDstH = 0;
 
+    static void BindScreenBounds(int idx) {
+        var all = Screen.AllScreens;
+        if (all == null || all.Length == 0) return;
+        if (idx < 0 || idx >= all.Length) idx = 0;
+        activeScreenIdx = idx;
+        var b = all[idx].Bounds;
+        screenX = b.X;
+        screenY = b.Y;
+        screenW = b.Width;
+        screenH = b.Height;
+        try {
+            if (rawG != null) rawG.Dispose();
+            if (rawBmp != null) rawBmp.Dispose();
+            rawBmp = new Bitmap(screenW, screenH, PixelFormat.Format32bppArgb);
+            rawG = Graphics.FromImage(rawBmp);
+        } catch {}
+    }
+
     public static void Init() {
         try { SetProcessDPIAware(); } catch {}
-        var bounds = Screen.PrimaryScreen.Bounds;
-        screenW = bounds.Width;
-        screenH = bounds.Height;
+        var all = Screen.AllScreens;
+        int primaryIdx = 0;
+        for (int i = 0; i < all.Length; i++) { if (all[i].Primary) { primaryIdx = i; break; } }
+        BindScreenBounds(primaryIdx);
         origScreenW = screenW;
         origScreenH = screenH;
-        rawBmp = new Bitmap(screenW, screenH, PixelFormat.Format32bppArgb);
-        rawG = Graphics.FromImage(rawBmp);
         foreach (var c in ImageCodecInfo.GetImageEncoders()) {
             if (c.MimeType == "image/jpeg") { jpegCodec = c; break; }
         }
     }
 
     public static string GetInfo() {
-        return screenW + "x" + screenH;
+        return screenW + "x" + screenH + "@" + screenX + "," + screenY + "#" + activeScreenIdx;
+    }
+
+    public static string ListScreensJson() {
+        var all = Screen.AllScreens;
+        var list = new System.Collections.Generic.List<string>();
+        string q = ((char)34).ToString();
+        for (int i = 0; i < all.Length; i++) {
+            var s = all[i];
+            var b = s.Bounds;
+            bool portrait = b.Height > b.Width;
+            list.Add("{" + q + "index" + q + ":" + i + "," + q + "name" + q + ":" + q + EscJson(s.DeviceName) + q + "," + q + "x" + q + ":" + b.X + "," + q + "y" + q + ":" + b.Y + "," + q + "width" + q + ":" + b.Width + "," + q + "height" + q + ":" + b.Height + "," + q + "primary" + q + ":" + (s.Primary ? "true" : "false") + "," + q + "portrait" + q + ":" + (portrait ? "true" : "false") + "}");
+        }
+        return "[" + string.Join(",", list.ToArray()) + "]";
+    }
+
+    public static string SelectScreen(int idx) {
+        BindScreenBounds(idx);
+        return GetInfo();
     }
 
     public static string CaptureBase64(int maxWidth, long quality) {
@@ -102,7 +144,7 @@ public static class WinDeskHelper {
             dstW = maxWidth;
             dstH = (int)Math.Round((double)screenH * maxWidth / screenW);
         }
-        rawG.CopyFromScreen(0, 0, 0, 0, new Size(screenW, screenH), CopyPixelOperation.SourceCopy);
+        rawG.CopyFromScreen(screenX, screenY, 0, 0, new Size(screenW, screenH), CopyPixelOperation.SourceCopy);
         Bitmap target = rawBmp;
         if (dstW != screenW) {
             if (scaledBmp == null || lastDstW != dstW || lastDstH != dstH) {
@@ -132,7 +174,7 @@ public static class WinDeskHelper {
     }
 
     public static void Click(int x, int y, bool right, bool dbl, bool middle) {
-        SetCursorPos(x, y);
+        SetCursorPos(screenX + x, screenY + y);
         Thread.Sleep(10);
         if (middle) {
             mouse_event(MOUSEEVENTF_MIDDLEDOWN, 0, 0, 0, UIntPtr.Zero);
@@ -156,13 +198,14 @@ public static class WinDeskHelper {
     }
 
     public static void Drag(int x1, int y1, int x2, int y2) {
-        SetCursorPos(x1, y1);
+        int ax1 = screenX + x1, ay1 = screenY + y1, ax2 = screenX + x2, ay2 = screenY + y2;
+        SetCursorPos(ax1, ay1);
         Thread.Sleep(15);
         mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
         int steps = 10;
         for (int i = 1; i <= steps; i++) {
-            int cx = x1 + (x2 - x1) * i / steps;
-            int cy = y1 + (y2 - y1) * i / steps;
+            int cx = ax1 + (ax2 - ax1) * i / steps;
+            int cy = ay1 + (ay2 - ay1) * i / steps;
             SetCursorPos(cx, cy);
             Thread.Sleep(12);
         }
@@ -199,7 +242,7 @@ public static class WinDeskHelper {
     [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumerator {}
 
     public static void Move(int x, int y) {
-        SetCursorPos(x, y);
+        SetCursorPos(screenX + x, screenY + y);
     }
 
     public static void SetMute(bool mute) {
@@ -221,7 +264,7 @@ public static class WinDeskHelper {
     }
 
     public static void Scroll(int x, int y, int delta) {
-        if (x >= 0 && y >= 0) SetCursorPos(x, y);
+        if (x >= 0 && y >= 0) SetCursorPos(screenX + x, screenY + y);
         mouse_event(MOUSEEVENTF_WHEEL, 0, 0, delta, UIntPtr.Zero);
     }
 
@@ -289,11 +332,36 @@ public static class WinDeskHelper {
         return "[" + string.Join(",", list.ToArray()) + "]";
     }
 
-    public static void FocusWindow(long hwndVal) {
+    public static void FocusWindow(long hwndVal, bool fitToScreen) {
         IntPtr h = new IntPtr(hwndVal);
         try { AllowSetForegroundWindow(-1); } catch {}
         if (IsIconic(h)) ShowWindow(h, 9); else ShowWindow(h, 5);
+        if (fitToScreen) {
+            RECT oldR;
+            if (!savedWinRects.ContainsKey(hwndVal) && GetWindowRect(h, out oldR)) {
+                savedWinRects[hwndVal] = oldR;
+            }
+            ShowWindow(h, 1); // SW_SHOWNORMAL so MoveWindow can cross monitors & resize freely
+            MoveWindow(h, screenX, screenY, screenW, screenH, true);
+        }
         SetForegroundWindow(h);
+    }
+
+    public static int RestoreWindows() {
+        int restored = 0;
+        foreach (var kv in savedWinRects) {
+            try {
+                IntPtr h = new IntPtr(kv.Key);
+                RECT r = kv.Value;
+                int w = Math.Max(320, r.Right - r.Left);
+                int hh = Math.Max(240, r.Bottom - r.Top);
+                ShowWindow(h, 1);
+                MoveWindow(h, r.Left, r.Top, w, hh, true);
+                restored++;
+            } catch {}
+        }
+        savedWinRects.Clear();
+        return restored;
     }
 
     public static string SetResolution(int targetW, int targetH) {
@@ -408,8 +476,22 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
             [Console]::Out.WriteLine("WINS " + $b64)
             [Console]::Out.Flush()
         } elseif ($cmd -eq "FOCUS") {
-            [WinDeskHelper]::FocusWindow([long]$parts[1])
+            $fit = ($parts.Length -gt 2 -and $parts[2] -eq "1")
+            [WinDeskHelper]::FocusWindow([long]$parts[1], $fit)
             [Console]::Out.WriteLine("OK")
+            [Console]::Out.Flush()
+        } elseif ($cmd -eq "RESTOREWINS") {
+            $n = [WinDeskHelper]::RestoreWindows()
+            [Console]::Out.WriteLine("OK " + $n)
+            [Console]::Out.Flush()
+        } elseif ($cmd -eq "SCREENS") {
+            $json = [WinDeskHelper]::ListScreensJson()
+            $b64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($json))
+            [Console]::Out.WriteLine("SCREENS " + $b64)
+            [Console]::Out.Flush()
+        } elseif ($cmd -eq "SETSCREEN") {
+            $info = [WinDeskHelper]::SelectScreen([int]$parts[1])
+            [Console]::Out.WriteLine("SCR " + $info)
             [Console]::Out.Flush()
         } elseif ($cmd -eq "SETRES") {
             $sz = [WinDeskHelper]::SetResolution([int]$parts[1], [int]$parts[2])
@@ -425,10 +507,24 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
 
 let helperProc = null;
 let readyPromise = null;
+let activeScreenIdx = 0;
+let screenX = 0;
+let screenY = 0;
 let screenWidth = 1920;
 let screenHeight = 1080;
 let lineBuf = "";
 const pendingQueue = [];
+
+function parseScreenInfo(str) {
+  const m = String(str || "").match(/(\d+)x(\d+)(?:@(-?\d+),(-?\d+)#(\d+))?/);
+  if (m) {
+    screenWidth = Number(m[1]) || screenWidth;
+    screenHeight = Number(m[2]) || screenHeight;
+    if (m[3] !== undefined) screenX = Number(m[3]) || 0;
+    if (m[4] !== undefined) screenY = Number(m[4]) || 0;
+    if (m[5] !== undefined) activeScreenIdx = Number(m[5]) || 0;
+  }
+}
 
 export function isWindowsDesktopSupported() {
   return process.platform === "win32";
@@ -469,11 +565,7 @@ function ensureHelper() {
         const line = lineBuf.slice(0, nl).trim();
         lineBuf = lineBuf.slice(nl + 1);
         if (!isReady && line.startsWith("READY ")) {
-          const m = line.match(/READY\s+(\d+)x(\d+)/);
-          if (m) {
-            screenWidth = Number(m[1]);
-            screenHeight = Number(m[2]);
-          }
+          parseScreenInfo(line.slice(6));
           isReady = true;
           resolve();
           continue;
@@ -602,9 +694,37 @@ export async function desktopListWindows() {
   }
 }
 
-export async function desktopFocusWindow(hwnd) {
+export async function desktopFocusWindow(hwnd, { fit = false } = {}) {
   if (!/^-?\d+$/.test(String(hwnd || ""))) return;
-  await sendCommand(`FOCUS ${String(hwnd)}`);
+  await sendCommand(`FOCUS ${String(hwnd)} ${fit ? 1 : 0}`);
+}
+
+export async function desktopRestoreWindows() {
+  const resp = await sendCommand("RESTOREWINS");
+  return Number(String(resp || "").split(" ")[1]) || 0;
+}
+
+export async function desktopListScreens() {
+  const resp = await sendCommand("SCREENS");
+  if (!resp.startsWith("SCREENS ")) return [];
+  try {
+    return JSON.parse(Buffer.from(resp.slice(8), "base64").toString("utf8"));
+  } catch {
+    return [];
+  }
+}
+
+export async function desktopSelectScreen(idx) {
+  const resp = await sendCommand(`SETSCREEN ${Math.max(0, Math.round(Number(idx) || 0))}`);
+  if (resp.startsWith("SCR ")) parseScreenInfo(resp.slice(4));
+  return {
+    index: activeScreenIdx,
+    x: screenX,
+    y: screenY,
+    width: screenWidth,
+    height: screenHeight,
+    portrait: screenHeight > screenWidth,
+  };
 }
 
 const SAFE_LAUNCH_APPS = {
@@ -754,9 +874,14 @@ export function spawnDesktopH264({ maxWidth = 1600, fps = 60, bitrate = 5_000_00
       ? ["-c:v", "h264_amf", "-usage", "ultralowlatency", "-quality", "speed", "-b:v", br, "-g", gop]
       : ["-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-b:v", br, "-maxrate", br, "-bufsize", buf, "-g", gop];
 
+  const isPortrait = screenHeight > screenWidth;
+  const scaleFilter = isPortrait
+    ? `scale=-2:'min(${w},ih)'`
+    : `scale='min(${w},iw)':-2`;
+
   const inputArgs = useDda
-    ? ["-f", "lavfi", "-i", `ddagrab=output_idx=0:framerate=${rate}:draw_mouse=1`, "-vf", `hwdownload,format=bgra,scale='min(${w},iw)':-2,format=yuv420p`]
-    : ["-f", "gdigrab", "-framerate", String(rate), "-draw_mouse", "1", "-i", "desktop", "-vf", `scale='min(${w},iw)':-2,format=yuv420p`];
+    ? ["-f", "lavfi", "-i", `ddagrab=output_idx=${activeScreenIdx}:framerate=${rate}:draw_mouse=1`, "-vf", `hwdownload,format=bgra,${scaleFilter},format=yuv420p`]
+    : ["-f", "gdigrab", "-framerate", String(rate), "-draw_mouse", "1", "-offset_x", String(screenX), "-offset_y", String(screenY), "-video_size", `${screenWidth}x${screenHeight}`, "-i", "desktop", "-vf", `${scaleFilter},format=yuv420p`];
 
   const args = [
     "-hide_banner",
