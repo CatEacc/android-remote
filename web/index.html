@@ -961,6 +961,32 @@
       overflow: hidden;
     }
     .desktop-stage.open { display: flex; }
+    .desktop-stage.portrait-mode { flex-direction: column; }
+    .desktop-stage.portrait-mode .desktop-viewport { width: 100%; height: auto; min-height: 0; }
+    .desktop-stage.portrait-mode #desktopImg,
+    .desktop-stage.portrait-mode #desktopCanvas { width: 100%; height: 100%; object-fit: contain; }
+    .desktop-stage.portrait-mode .desk-side {
+      width: 100%;
+      height: 54px;
+      flex-direction: row;
+      border-left: none;
+      border-top: 1px solid rgba(255,255,255,0.1);
+      padding: 4px 8px;
+      gap: 4px;
+    }
+    .desktop-stage.portrait-mode .desk-side-group {
+      flex-direction: row;
+      justify-content: space-around;
+      gap: 4px;
+      flex: 1;
+    }
+    .desktop-stage.portrait-mode .desk-tool {
+      width: auto;
+      min-width: 44px;
+      height: 44px;
+      padding: 4px 6px;
+      font-size: 10px;
+    }
     .desktop-viewport {
       flex: 1;
       height: 100%;
@@ -3766,6 +3792,7 @@
             deskPortraitMode = Boolean(vp.enabled);
             if ($("deskPortraitLabel")) $("deskPortraitLabel").textContent = deskPortraitMode ? "横屏" : "竖屏";
             $("btnDeskPortraitToggle").classList.toggle("active", deskPortraitMode);
+            $("desktopStage").classList.toggle("portrait-mode", deskPortraitMode);
             const dev = activeDevice();
             if (dev && vp.width && vp.height) {
               dev.width = vp.width;
@@ -3841,7 +3868,17 @@
             btn.innerHTML = '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;font-weight:600;">' + (w.title || "(无标题)") + '</span><span style="font-size:11px;color:#94a3b8;font-family:monospace;flex-shrink:0;">' + (w.proc || "") + '</span>';
             btn.onclick = async () => {
               const fit = Boolean($("chkDeskWinFit") && $("chkDeskWinFit").checked);
-              await api("/api/desktop/focus", { method: "POST", body: JSON.stringify({ hwnd: w.hwnd, fit }) }).catch(() => {});
+              try {
+                const r = await api("/api/desktop/focus", { method: "POST", body: JSON.stringify({ hwnd: w.hwnd, fit }) });
+                if (r && r.viewport && r.viewport.changed) {
+                  const dev = activeDevice();
+                  if (dev && r.viewport.width && r.viewport.height) {
+                    dev.width = r.viewport.width;
+                    dev.height = r.viewport.height;
+                  }
+                  loadDesktopStream();
+                }
+              } catch {}
               $("deskWinBg").classList.remove("open");
             };
             box.appendChild(btn);
