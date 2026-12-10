@@ -184,4 +184,6 @@ npm start
 
 由 **猫e/acc (CatEacc)** 维护 · 更多开源工具见 [cateacc.github.io](https://cateacc.github.io/)。
 
+[![CatEacc/android-remote MCP server](https://glama.ai/mcp/servers/CatEacc/android-remote/badges/score.svg)](https://glama.ai/mcp/servers/CatEacc/android-remote)
+
 > **免责声明**：本项目仅供个人设备合法远程办公、开发调试、自动化测试与技术学习使用，请遵守当地法律法规，切勿用于未经授权的设备访问。
