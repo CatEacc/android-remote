@@ -11,6 +11,7 @@
     <a href="https://github.com/CatEacc/android-remote/actions/workflows/build-win-bundle.yml"><img src="https://img.shields.io/github/actions/workflow/status/CatEacc/android-remote/build-win-bundle.yml?style=flat-square&label=Windows%20EXE" alt="Windows EXE CI" /></a>
     <a href="https://github.com/CatEacc/android-remote/actions/workflows/build-apks.yml"><img src="https://img.shields.io/github/actions/workflow/status/CatEacc/android-remote/build-apks.yml?style=flat-square&label=Android%20APK" alt="Android APK CI" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-ffd600?style=flat-square&labelColor=111111" alt="Apache-2.0" /></a>
+    <a href="https://mcpservers.org/servers/cateacc/android-remote"><img src="https://mcpservers.org/badge.svg" alt="Listed on mcpservers.org" height="20" /></a>
     <a href="https://t.me/CatCryptoMaster"><img src="https://img.shields.io/badge/Telegram-%E7%8C%ABe%2Facc-26A5E4?style=flat-square&logo=telegram&logoColor=white" alt="Telegram" /></a>
   </p>
 
